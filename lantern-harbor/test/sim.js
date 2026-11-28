@@ -1,5 +1,5 @@
-// Plays 400 computer-only games against the rules engine in index.html and checks
-// money, ownership, buildings and card decks after every step.
+// Plays 400 computer-only games against the rules engine in index.html, with every
+// computer skill level, and checks money, ownership, buildings and card decks after every step.
 // Run: node lantern-harbor/test/sim.js
 const fs = require('fs'), vm = require('vm');
 const path = require('path');
@@ -27,7 +27,7 @@ function check(tag) {
 for (let game = 0; game < 400; game++) {
   const n = 2 + (game % 5);
   newGame({ cash: [1000,1500,2000][game%3], auctions: game % 4 !== 3, pot: game % 2 === 0, speed: 'quick',
-    players: Array.from({ length: n }, (_, k) => ({ name: 'P' + k, color: '#000', bot: k % 3 !== 1 })) });
+    players: Array.from({ length: n }, (_, k) => ({ name: 'P' + k, color: '#000', bot: k % 3 !== 1, lvl: LEVEL_KEYS[(game + k) % 3] })) });
   let steps = 0;
   try {
     while (G.phase !== 'over') {

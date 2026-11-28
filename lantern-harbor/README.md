@@ -11,6 +11,10 @@ A property-trading board game for 2–6 players, set in a harbor town at night. 
 - Trade streets, cash and Brig pardons with anyone. A trade to another person asks you to hand them the screen.
 - Two card decks: **Tide** cards mostly move you, **Guild** cards mostly pay or charge you.
 - Computer players can take any seat. They buy, bid, build, raise cash when in debt, and make trade offers.
+- Each computer player has a skill level, picked on a screen that appears before a game with computers starts:
+  - **Easy** buys on a whim, builds slowly, never makes offers and takes lopsided trades.
+  - **Normal** plays steadily.
+  - **Hard** buys nearly everything, bids high for sets, mortgages loose property to build fast, only accepts trades clearly in its favor, and stays in the Brig once rents get steep.
 - Options: starting cash, auctions, a Calm Waters pot for taxes and fines, and computer speed.
 - The game in progress is kept in the browser's local storage, so a refresh picks up where you left off.
 
@@ -37,4 +41,6 @@ Everything is in `index.html`. The `<script id="engine">` block is the rules eng
 
     node lantern-harbor/test/sim.js
 
-plays 400 computer-only games against the engine (2–6 players, every option combination) and checks money, ownership, buildings and the card decks after every step.
+plays 400 computer-only games against the engine (2–6 players, every option combination and skill level) and checks money, ownership, buildings and the card decks after every step.
+
+The skill levels are dials in `BOT_LEVELS`. In 1,500-game computer-only tournaments, Normal beat Easy 62% of the time head to head, Hard beat Normal 59% of the time, and one Hard player won 34% of four-player games against three Normals, where an even share would be 25%.

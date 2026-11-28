@@ -274,6 +274,15 @@ button{font:inherit;color:inherit}
 .lseat .dot{font-size:17px}
 .dotbtn{padding:0;border:0;background:none;border-radius:50%;cursor:pointer}
 .lchat{margin-top:16px;padding-top:14px;border-top:1px solid var(--rule)}
+.lvrows{display:grid;gap:8px}
+.lvrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 10px;background:var(--sea);border:1px solid var(--rule);border-radius:10px}
+.lvrow .dot{font-size:17px}
+.lvrow .ls-name{flex:1;min-width:6em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.lvrow.all{background:transparent;border-style:dashed}
+.lvrow.all .ls-name{color:var(--mist);font-weight:500}
+.lvkey{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--rule);font-size:13.5px}
+.lvkey dt{font:600 11px/1.6 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--brass)}
+.lvkey dd{margin:0;color:var(--mist)}
 .lchat .chatlog{max-height:150px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -442,7 +451,7 @@ function newGame(cfg) {
   G = {
     v: 1, gameId: Math.random().toString(36).slice(2, 10),
     cfg: { cash: cfg.cash, auctions: cfg.auctions, pot: cfg.pot, speed: cfg.speed },
-    players: cfg.players.map(p => ({ name: p.name, color: p.color, bot: !!p.bot, cid: p.cid || null, cash: cfg.cash, pos: 0, brig: false, brigTurns: 0, pardons: [], out: false })),
+    players: cfg.players.map(p => ({ name: p.name, color: p.color, bot: !!p.bot, lvl: BOT_LEVELS[p.lvl] ? p.lvl : 'normal', cid: p.cid || null, cash: cfg.cash, pos: 0, brig: false, brigTurns: 0, pardons: [], out: false })),
     props: SP.map(s => s.price ? { o: -1, h: 0, m: false } : null),
     turn: 0, phase: 'roll', dice: [3, 4], rollId: 0, moveId: 0, doubles: 0, extra: false,
     decks: { tide: shuffle([...DECKS.tide.keys()]), guild: shuffle([...DECKS.guild.keys()]) },
@@ -451,6 +460,29 @@ function newGame(cfg) {
   };
   note(`A new game begins. ${P(0)} takes the helm first.`);
 }
+
+/* ---------- computer skill levels ---------- */
+// Normal is the original computer player. Easy and Hard turn the same dials the other way.
+const BOT_LEVELS = {
+  easy: {
+    label: 'Easy', blurb: 'Buys on a whim, builds slowly, never makes offers, and takes lopsided trades.',
+    buyOdds: 0.7, buyKeep: 200, blockKeep: 200, bid: 0.65, bidNear: 0.85, bidSet: 1, bidBlock: 0.75,
+    buildKeep: 500, unmortPad: 400, buildPerTurn: 1, propose: 0, accept: -30, wary: 0.2, sellFirst: true,
+  },
+  normal: {
+    label: 'Normal', blurb: 'Steady play. Buys most places, builds on full sets and trades fairly.',
+    buyOdds: 1, buyKeep: 110, blockKeep: 40, bid: 0.85, bidNear: 1.15, bidSet: 1.6, bidBlock: 1.3,
+    buildKeep: 200, unmortPad: 250, buildPerTurn: 99, propose: 4, accept: 20, wary: 0.7,
+  },
+  hard: {
+    label: 'Hard', blurb: 'Buys nearly everything, bids high for sets, mortgages to build fast, drives hard bargains, and sits tight in the Brig once rents get steep.',
+    buyOdds: 1, buyKeep: 30, blockKeep: 20, bid: 1, bidNear: 1.3, bidSet: 2, bidBlock: 1.6,
+    buildKeep: 80, unmortPad: 220, buildPerTurn: 99, propose: 2, accept: 50, wary: 1,
+    aware: 0.3, fund: true, brigWait: true,
+  },
+};
+const LEVEL_KEYS = Object.keys(BOT_LEVELS);
+const lv = pi => (G.players[pi].bot && BOT_LEVELS[G.players[pi].lvl]) || BOT_LEVELS.normal;
 
 /* ---------- queries ---------- */
 const cur = () => G.players[G.turn];
@@ -882,70 +914,112 @@ function tradeScoreFor(pi, o) {
   mine.props.forEach(i => { v -= val(i); });
   v += theirs.cash - mine.cash + 40 * (theirs.pardons - mine.pardons);
   v += setBonus(pi, after) - setBonus(pi, before);
-  v -= 0.7 * (setBonus(other, after) - setBonus(other, before));
+  v -= lv(pi).wary * (setBonus(other, after) - setBonus(other, before));
   if (G.players[pi].cash - mine.cash + theirs.cash < 60) v -= 80;
   return v;
 }
-const botAccepts = (pi, o) => tradeScoreFor(pi, o) > 20;
+const botAccepts = (pi, o) => tradeScoreFor(pi, o) > lv(pi).accept;
 function opponentNeeds(pi, i) {
   const s = SP[i];
   if (!s.g) return false;
   const rest = GROUP_IDX[s.g].filter(j => j !== i), o = G.props[rest[0]].o;
   return o >= 0 && o !== pi && rest.every(j => G.props[j].o === o);
 }
+// The worst rent pi could be charged on one landing right now (works counted at an average roll).
+function threat(pi) {
+  let m = 0;
+  for (const i of PROP_IDX) {
+    const pr = G.props[i], s = SP[i];
+    if (pr.o < 0 || pr.o === pi || pr.m) continue;
+    const r = s.t === 'prop' ? rentFor(i) : s.t === 'transit' ? TRANSIT_RENT[countType(pr.o, 'transit') - 1] : (countType(pr.o, 'util') === 2 ? 70 : 28);
+    if (r > m) m = r;
+  }
+  return m;
+}
+// Cash to hold back: a fixed amount, or for a wary level, enough to cover most of that worst rent.
+function cushion(pi, base) {
+  const L = lv(pi);
+  return L.aware ? Math.max(base, Math.min(Math.round(threat(pi) * L.aware), 500)) : base;
+}
 function botWantsBuy(pi, i) {
-  const s = SP[i], p = G.players[pi];
+  const s = SP[i], p = G.players[pi], L = lv(pi);
   if (p.cash < s.price) return false;
   if (s.g && GROUP_IDX[s.g].every(j => j === i || G.props[j].o === pi)) return true;
-  return p.cash - s.price >= (opponentNeeds(pi, i) ? 40 : 110);
+  if (L.buyOdds < 1 && Math.random() > L.buyOdds) return false;
+  return p.cash - s.price >= (opponentNeeds(pi, i) ? L.blockKeep : cushion(pi, L.buyKeep));
 }
 function botMaxBid(pi, i) {
-  const s = SP[i], p = G.players[pi];
-  let f = 0.85;
+  const s = SP[i], p = G.players[pi], L = lv(pi);
+  let f = L.bid;
   if (s.g) {
     const grp = GROUP_IDX[s.g], mine = grp.filter(j => G.props[j].o === pi).length;
-    if (mine === grp.length - 1) f = 1.6; else if (mine > 0) f = 1.15;
-    if (opponentNeeds(pi, i)) f = Math.max(f, 1.3);
-  } else if (s.t === 'transit') f = 0.95 + 0.2 * countType(pi, 'transit');
-  else f = 0.7 + 0.3 * countType(pi, 'util');
-  return Math.min(Math.floor(s.price * f), p.cash - 40);
+    if (mine === grp.length - 1) f = L.bidSet; else if (mine > 0) f = L.bidNear;
+    if (opponentNeeds(pi, i)) f = Math.max(f, L.bidBlock);
+  } else if (s.t === 'transit') f = L.bid + 0.1 + 0.2 * countType(pi, 'transit');
+  else f = L.bid - 0.15 + 0.3 * countType(pi, 'util');
+  return Math.min(Math.floor(s.price * f), p.cash - cushion(pi, 40));
 }
 function botRaise(pi, need) {
-  const p = G.players[pi];
+  const p = G.players[pi], L = lv(pi);
   for (let guard = 0; p.cash < need && guard < 200; guard++) {
     const cands = owned(pi).filter(i => !mortgageCheck(pi, i));
     const loose = cands.filter(i => !(SP[i].g && ownsSet(pi, SP[i].g))).sort((a, b) => SP[a].price - SP[b].price);
-    if (loose.length) { mortgage(loose[0]); continue; }
     const sellable = owned(pi).filter(i => !sellCheck(pi, i)).sort((a, b) => SP[a].house - SP[b].house);
+    if (L.sellFirst && sellable.length) { sellHouse(sellable[0]); continue; }
+    if (loose.length) { mortgage(loose[0]); continue; }
     if (sellable.length) { sellHouse(sellable[0]); continue; }
     if (cands.length) { mortgage(cands[0]); continue; }
     break;
   }
   return p.cash >= need;
 }
+// Property outside any full set, cheapest to give up first: lone streets, then near-sets and transit runs.
+function looseToMortgage(pi) {
+  const keepScore = i => SP[i].price + (SP[i].g && GROUP_IDX[SP[i].g].filter(j => G.props[j].o === pi).length >= GROUP_IDX[SP[i].g].length - 1 ? 300 : 0)
+    + (SP[i].t === 'transit' ? 60 * countType(pi, 'transit') : 0);
+  return owned(pi).filter(i => !G.props[i].m && !(SP[i].g && ownsSet(pi, SP[i].g))).sort((a, b) => keepScore(a) - keepScore(b));
+}
 function botManage(pi) {
-  const p = G.players[pi];
+  const p = G.players[pi], L = lv(pi);
   let did = false, built = 0;
-  for (const i of owned(pi)) {
-    if (G.props[i].m && p.cash - unmortgageCost(i) >= 450) { unmortgage(i); did = true; }
+  const keep = cushion(pi, L.buildKeep);
+  // Mortgages inside a full set block building there, so a level that funds building lifts those first.
+  if (L.fund) for (const i of owned(pi)) {
+    if (G.props[i].m && SP[i].g && ownsSet(pi, SP[i].g) && p.cash - unmortgageCost(i) >= keep) { unmortgage(i); did = true; }
   }
-  for (let guard = 0; guard < 40; guard++) {
-    let best = -1, bs = -1;
+  const buildable = i => SP[i].t === 'prop' && ownsSet(pi, SP[i].g) && !GROUP_IDX[SP[i].g].some(j => G.props[j].m)
+    && G.props[i].h < 5 && G.props[i].h <= Math.min(...GROUP_IDX[SP[i].g].map(j => G.props[j].h));
+  if (!(L.fund && owned(pi).some(i => buildable(i) && G.props[i].h < 3))) for (const i of owned(pi)) {
+    if (G.props[i].m && p.cash - unmortgageCost(i) >= keep + L.unmortPad) { unmortgage(i); did = true; }
+  }
+  const cap = L.buildPerTurn - (p.bt === G.turnNo ? p.bn : 0);
+  for (let guard = 0; guard < 40 && built < cap; guard++) {
+    let best = -1, bs = -1, short = -1;
     for (const i of owned(pi)) {
-      if (buildCheck(pi, i)) continue;
+      if (!buildable(i)) continue;
       const s = SP[i], h = G.props[i].h;
-      if (p.cash - s.house < 200) continue;
+      if (p.cash - s.house < keep) { if (L.fund && h < 3 && short < 0) short = i; continue; }
       const gain = (s.rent[h + 1] - (h ? s.rent[h] : s.rent[0] * 2)) / s.house;
       if (gain > bs) { bs = gain; best = i; }
+    }
+    if (best < 0 && short >= 0) {
+      // Mortgage loose property to pay for the next house, but only if that would raise enough.
+      const loose = looseToMortgage(pi);
+      if (p.cash + loose.reduce((t, i) => t + SP[i].mort, 0) - SP[short].house < keep) break;
+      mortgage(loose[0]); did = true; continue;
     }
     if (best < 0) break;
     build(best, true); built++; did = true;
   }
-  if (built) note(`${P(pi)} builds ${built === 1 ? 'a house' : built + ' houses'}.`);
+  if (built) {
+    if (p.bt !== G.turnNo) { p.bt = G.turnNo; p.bn = 0; }
+    p.bn += built;
+    note(`${P(pi)} builds ${built === 1 ? 'a house' : built + ' houses'}.`);
+  }
   return did;
 }
 function botPropose(pi) {
-  if (G.botTradeTurn === G.turnNo) return false;
+  if (!lv(pi).propose || G.botTradeTurn === G.turnNo) return false;
   G.botTradeTurn = G.turnNo;
   const me = G.players[pi];
   for (const g of Object.keys(GROUPS)) {
@@ -955,7 +1029,7 @@ function botPropose(pi) {
     if (x < 0 || G.players[x].out) continue;
     const key = pi + '>' + j, memo = G.offers[key] || { n: 0, t: -999 };
     const xp = G.players[x];
-    if (!xp.bot && G.turnNo - memo.t < 4 * alive().length) continue;
+    if (!xp.bot && G.turnNo - memo.t < lv(pi).propose * alive().length) continue;
     let offer = null;
     for (const k of tradable(pi)) {
       if (!SP[k].g || SP[k].g === g) continue;
@@ -993,15 +1067,18 @@ function botStep() {
     if (next <= max && next <= p.cash) bid(next); else passBid();
     return;
   }
-  const pi = G.turn, p = cur();
+  const pi = G.turn, p = cur(), L = lv(pi);
   switch (ph) {
     case 'roll':
       if (botManage(pi)) return;
       if (botPropose(pi)) return;
       if (p.brig) {
-        if (p.pardons.length) return usePardon();
         const open = PROP_IDX.filter(i => G.props[i].o < 0).length;
-        if (open >= 8 && p.cash >= FINE + 150) return payFine();
+        // A wary level stays put (rolling for doubles) once there's little to buy and rents are steep.
+        if (!(L.brigWait && (open < 6 || threat(pi) >= 250))) {
+          if (p.pardons.length) return usePardon();
+          if (open >= 8 && p.cash >= FINE + cushion(pi, 150)) return payFine();
+        }
       }
       return roll();
     case 'buy': return botWantsBuy(pi, p.pos) ? buy() : decline();
@@ -1060,6 +1137,7 @@ const tileColor = i => SP[i].g ? GROUPS[SP[i].g].color : SP[i].t === 'transit' ?
 const tileInk = i => SP[i].g ? GROUPS[SP[i].g].ink : '#0e2229';
 const speed = () => SPEEDS[G && G.cfg.speed] || SPEEDS.normal;
 const animPending = () => animBusy || !!(G && (G.rollId !== seenRoll || G.players.some((p, i) => shown[i] !== p.pos)));
+const lvLabel = l => (BOT_LEVELS[l] || BOT_LEVELS.normal).label;
 const humanTurn = ph => G && G.phase === ph && !G.trade && !cur().bot && mine(G.turn) && !animPending();
 const canManage = () => G && ['roll', 'end', 'debt', 'buy'].includes(G.phase) && !G.trade && !cur().bot && mine(G.turn) && !animPending();
 const canTrade = () => G && ['roll', 'end', 'debt'].includes(G.phase) && !G.trade && !cur().bot && mine(G.turn) && !animPending() && alive().length > 1;
@@ -1067,7 +1145,7 @@ const canTrade = () => G && ['roll', 'end', 'debt'].includes(G.phase) && !G.trad
 function defaultSetup() {
   return { players: [
     { name: 'Skipper', bot: false, color: 0 }, { name: 'Navigator', bot: false, color: 1 },
-    { name: 'Bosun', bot: true, color: 2 }, { name: 'Lookout', bot: true, color: 3 },
+    { name: 'Bosun', bot: true, color: 2, lvl: 'normal' }, { name: 'Lookout', bot: true, color: 3, lvl: 'normal' },
   ], cash: 1500, auctions: true, pot: false, speed: 'normal' };
 }
 function save() { try { if (G) localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) {} }
@@ -1310,7 +1388,7 @@ function renderPlayers() {
       const pr = G.props[j], on = pr.o === i;
       return `<button class="lc${on ? ' on' : ''}${on && pr.m ? ' m' : ''}" data-act="deed" data-arg="${j}" style="--g:${tileColor(j)};--gi:${tileInk(j)}" title="${esc(SP[j].name)}" aria-label="${esc(SP[j].name)}${on ? ', owned' : ''}">${on && pr.h ? `<span class="hn">${pr.h === 5 ? 'I' : pr.h}</span>` : ''}</button>`;
     }).join('')}</span>`).join('');
-    let tags = p.bot ? '<span class="tag">Computer</span>' : '', acts = '';
+    let tags = p.bot ? `<span class="tag">Computer · ${lvLabel(p.lvl)}</span>` : '', acts = '';
     if (NET.on && !p.out) {
       if (p.cid === NET.cid) tags += '<span class="tag you">You</span>';
       else if (p.cid && !here(p.cid)) tags += '<span class="tag away">Away</span>';
@@ -1337,13 +1415,13 @@ function closeModal() {
 function closable() {
   const k = $('#modal-root').dataset.k || '';
   if (k.startsWith('offer') || k.startsWith('lobby')) return false;
-  if (k.startsWith('setup') && !G) return false;
+  if ((k.startsWith('setup') || k.startsWith('levels')) && !G) return false;
   return true;
 }
 function renderModal(force) {
   const root = $('#modal-root');
   let m = UI.modal;
-  if (NET.on && (!G || !NET.lobby || !NET.lobby.started)) { if (!m || !['rules', 'confirm'].includes(m.kind)) m = { kind: 'lobby' }; }
+  if (NET.on && (!G || !NET.lobby || !NET.lobby.started)) { if (!m || !['rules', 'confirm', 'levels'].includes(m.kind) || (m.kind === 'levels' && !isHost())) m = { kind: 'lobby' }; }
   else if (G && G.trade && !G.players[G.trade.to].bot && mine(G.trade.to)) m = { kind: 'offer' };
   else if (G && G.phase === 'over' && !UI.overSeen && (!m || m.kind !== 'setup')) m = { kind: 'over' };
   if (!m) { root.innerHTML = ''; root.dataset.k = ''; return; }
@@ -1472,7 +1550,7 @@ const MODALS = {
     const hostSeat = L.seats.find(s => s.cid === L.host);
     const seats = L.seats.map((s, k) => {
       const d = `<span class="dot" style="--pc:${PAWN_COLORS[s.color] || PAWN_COLORS[0]}">${esc((String(s.name).trim()[0] || '?').toUpperCase())}</span>`;
-      const tag = s.bot ? '<span class="tag">Computer</span>' : s.cid === NET.cid ? '<span class="tag you">You</span>' : here(s.cid) ? '' : '<span class="tag away">Away</span>';
+      const tag = s.bot ? `<span class="tag">Computer · ${lvLabel(s.lvl)}</span>` : s.cid === NET.cid ? '<span class="tag you">You</span>' : here(s.cid) ? '' : '<span class="tag away">Away</span>';
       const canColor = s.cid === NET.cid || (host && s.bot);
       return `<div class="lseat">${canColor ? `<button class="dotbtn" data-act="lb-color" data-arg="${k}" aria-label="Change color">${d}</button>` : d}<span class="ls-name">${esc(s.name)}</span>${tag}${host && s.cid !== NET.cid ? `<button class="x" data-act="lb-del" data-arg="${k}" aria-label="Remove ${esc(s.name)}">×</button>` : ''}</div>`;
     }).join('');
@@ -1494,6 +1572,21 @@ const MODALS = {
       ${opts}
       <div class="lchat"><p class="eyebrow">Chat</p><ol class="chatlog"></ol><form class="chatform" autocomplete="off"><input id="lchat-in" data-keep maxlength="300" placeholder="Message the room" aria-label="Chat message"><button class="btn" type="submit">Send</button></form></div>
       <div class="mf">${foot}</div>`;
+  },
+  levels() {
+    const online = NET.on, list = online ? (NET.lobby ? NET.lobby.seats : []) : UI.setup.players;
+    const bots = list.map((p, k) => ({ p, k })).filter(x => x.p.bot);
+    const seg = (act, keyOf, cur) => `<div class="seg">${LEVEL_KEYS.map(l => `<button class="${cur === l ? 'on' : ''}" data-act="${act}" data-arg="${keyOf(l)}">${BOT_LEVELS[l].label}</button>`).join('')}</div>`;
+    const lvOf = p => BOT_LEVELS[p.lvl] ? p.lvl : 'normal';
+    const same = bots.length && bots.every(x => lvOf(x.p) === lvOf(bots[0].p)) ? lvOf(bots[0].p) : '';
+    const color = p => online ? PAWN_COLORS[p.color] || PAWN_COLORS[0] : PAWN_COLORS[p.color];
+    const rows = bots.map(({ p, k }) => `<div class="lvrow"><span class="dot" style="--pc:${color(p)}">${esc((String(p.name).trim()[0] || '?').toUpperCase())}</span><span class="ls-name">${esc(String(p.name).trim() || `Player ${k + 1}`)}</span>${seg('lv-set', l => `${k}:${l}`, lvOf(p))}</div>`).join('');
+    const all = bots.length > 1 ? `<div class="lvrow all"><span class="ls-name">All computers</span>${seg('lv-all', l => l, same)}</div>` : '';
+    const key = LEVEL_KEYS.map(l => `<dt>${BOT_LEVELS[l].label}</dt><dd>${esc(BOT_LEVELS[l].blurb)}</dd>`).join('');
+    return `<p class="eyebrow">Computer players</p><h2>How sharp are they?</h2>
+      <p class="lede">${bots.length > 1 ? 'Pick a skill level for each computer captain, or set them all at once.' : 'Pick a skill level for the computer captain.'}</p>
+      ${bots.length ? `<div class="lvrows">${all}${rows}</div><dl class="lvkey">${key}</dl>` : '<p class="hint-p">There are no computer players in this game.</p>'}
+      <div class="mf">${btn('Back', 'lv-back', 'ghost')}${btn(online && G ? 'Start a new game' : (!online && G && G.phase !== 'over') ? 'Start a new game' : 'Start game', 'lv-start', 'primary')}</div>`;
   },
   rules() {
     return `<div class="rules"><h2>How to play</h2>
@@ -1626,7 +1719,7 @@ function scheduleBot() {
   clearTimeout(botT); botT = null;
   if (!G || G.phase === 'over' || G.phase === 'land' || G.trade || animPending()) return;
   if (NET.on && (!NET.lobby || !NET.lobby.started || !iRunBots())) return;
-  if (UI.modal && (UI.modal.kind === 'setup' || UI.modal.kind === 'confirm')) return;
+  if (UI.modal && ['setup', 'confirm', 'levels'].includes(UI.modal.kind)) return;
   const a = actor();
   if (a < 0 || !G.players[a].bot) return;
   botT = setTimeout(() => {
@@ -1640,7 +1733,7 @@ function scheduleBot() {
 }
 function startGame() {
   const s = UI.setup;
-  const players = s.players.map((p, k) => ({ name: (p.name || '').trim() || `Player ${k + 1}`, bot: p.bot, color: PAWN_COLORS[p.color] }));
+  const players = s.players.map((p, k) => ({ name: (p.name || '').trim() || `Player ${k + 1}`, bot: p.bot, lvl: p.lvl, color: PAWN_COLORS[p.color] }));
   if (players.length < 2) { toast('Add at least two players.'); return; }
   savePrefs(s);
   newGame({ cash: s.cash, auctions: s.auctions, pot: s.pot, speed: s.speed, players });
@@ -1799,7 +1892,7 @@ function hostStart() {
   const L = NET.lobby;
   if (!L || !isHost() || L.seats.length < 2) return;
   newGame({ cash: L.cfg.cash, auctions: L.cfg.auctions, pot: L.cfg.pot, speed: L.cfg.speed,
-    players: L.seats.map(s => ({ name: s.name, color: PAWN_COLORS[s.color] || PAWN_COLORS[0], bot: s.bot, cid: s.bot ? null : s.cid })) });
+    players: L.seats.map(s => ({ name: s.name, color: PAWN_COLORS[s.color] || PAWN_COLORS[0], bot: s.bot, lvl: s.lvl, cid: s.bot ? null : s.cid })) });
   shown = G.players.map(p => p.pos); seenRoll = G.rollId;
   buildPawns(); UI.overSeen = false; UI.confirmBk = false;
   netPush();
@@ -1965,7 +2058,7 @@ const H = {
     const usedC = new Set(s.players.map(p => p.color)), usedN = new Set(s.players.map(p => p.name));
     const color = [0, 1, 2, 3, 4, 5].find(c => !usedC.has(c));
     const name = CREW_NAMES.find(n => !usedN.has(n)) || `Player ${s.players.length + 1}`;
-    s.players.push({ name, bot: true, color });
+    s.players.push({ name, bot: true, color, lvl: (s.players.find(p => p.bot && BOT_LEVELS[p.lvl]) || { lvl: 'normal' }).lvl });
     renderModal(true);
   },
   'su-opt'(arg) {
@@ -1973,7 +2066,24 @@ const H = {
     UI.setup[k] = v === 'true' ? true : v === 'false' ? false : isNaN(Number(v)) ? v : Number(v);
     renderModal(true);
   },
-  'su-start'() { startGame(); },
+  'su-start'() {
+    if (UI.setup.players.some(p => p.bot)) openModal({ kind: 'levels' }); else startGame();
+  },
+  'lv-set'(arg) {
+    const [k, l] = arg.split(':');
+    if (!BOT_LEVELS[l]) return;
+    if (NET.on) { if (isHost()) lobbyEdit(L => { const s = L.seats[Number(k)]; if (!s || !s.bot) return false; s.lvl = l; }); return; }
+    const p = UI.setup.players[Number(k)]; if (p && p.bot) p.lvl = l;
+    renderModal(true);
+  },
+  'lv-all'(l) {
+    if (!BOT_LEVELS[l]) return;
+    if (NET.on) { if (isHost()) lobbyEdit(L => { L.seats.forEach(s => { if (s.bot) s.lvl = l; }); }); return; }
+    UI.setup.players.forEach(p => { if (p.bot) p.lvl = l; });
+    renderModal(true);
+  },
+  'lv-back'() { UI.modal = NET.on ? null : { kind: 'setup' }; renderModal(true); },
+  'lv-start'() { UI.modal = null; if (NET.on) hostStart(); else startGame(); },
   'net-create'() { if (!netName()) return; netMsg(''); createRoom().catch(netError); },
   'net-join'() {
     const c = (UI.joinCode || '').trim().toUpperCase();
@@ -1987,7 +2097,7 @@ const H = {
   },
   'net-leave'() { UI.modal = null; leaveRoom(); },
   'net-leave-ask'() { openModal({ kind: 'confirm', title: 'Leave this room?', text: 'Your seat stays in the game. While you’re away, another player can hand it to the computer, and you can come back with the room code.', yes: 'Leave room', act: 'net-leave' }); },
-  'lb-start'() { hostStart(); },
+  'lb-start'() { if (NET.lobby && NET.lobby.seats.some(s => s.bot)) openModal({ kind: 'levels' }); else hostStart(); },
   'lb-reopen'() { UI.modal = null; renderModal(true); lobbyEdit(L => { L.started = false; }); },
   'lb-opt'(arg) {
     if (!isHost()) return;
@@ -1999,7 +2109,7 @@ const H = {
     lobbyEdit(L => {
       if (L.seats.length >= 6) return false;
       const usedC = new Set(L.seats.map(s => s.color)), usedN = new Set(L.seats.map(s => s.name));
-      L.seats.push({ name: CREW_NAMES.find(n => !usedN.has(n)) || `Computer ${L.seats.length + 1}`, color: [0, 1, 2, 3, 4, 5].find(c => !usedC.has(c)), bot: true, cid: null });
+      L.seats.push({ name: CREW_NAMES.find(n => !usedN.has(n)) || `Computer ${L.seats.length + 1}`, color: [0, 1, 2, 3, 4, 5].find(c => !usedC.has(c)), bot: true, lvl: (L.seats.find(x => x.bot && BOT_LEVELS[x.lvl]) || { lvl: 'normal' }).lvl, cid: null });
     });
   },
   'lb-del'(arg) { if (isHost()) lobbyEdit(L => { const s = L.seats[Number(arg)]; if (!s || s.cid === NET.cid) return false; L.seats.splice(Number(arg), 1); }); },
