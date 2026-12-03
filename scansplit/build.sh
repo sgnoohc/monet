@@ -18,6 +18,8 @@ swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macos14 \
 swiftc -O -parse-as-library -swift-version 5 -target x86_64-apple-macos14 \
   scansplit.swift -o build/scansplit-x86_64
 lipo -create build/scansplit-arm64 build/scansplit-x86_64 -output "$APP/Contents/MacOS/scansplit"
+mkdir -p "$APP/Contents/Resources"
+cp scansplit.icns "$APP/Contents/Resources/scansplit.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -31,6 +33,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>scansplit</string>
+  <key>CFBundleIconFile</key><string>scansplit</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>MIT</string>

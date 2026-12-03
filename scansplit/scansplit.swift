@@ -21,6 +21,9 @@ struct Student: Identifiable, Hashable {
     let id: Int              // index into the roster
     let first: String
     let last: String
+    // Canvas's own identity columns, when the roster is a gradebook export:
+    // ID, SIS User ID, SIS Login ID, Section.  Canvas matches an upload by ID.
+    var canvas: [String] = []
 
     var display: String { first.isEmpty ? last : "\(last), \(first)" }
 
@@ -91,11 +94,15 @@ func loadRoster(_ url: URL) throws -> [Student] {
         i < r.count ? r[i].trimmingCharacters(in: .whitespaces) : ""
     }
     var pairs: [(String, String)] = []
+    var idents: [[String]] = []
+    let identCols = canvasIdentity.map { name in h.firstIndex(of: name.lowercased()) }
+    func ident(_ r: [String]) -> [String] { identCols.map { $0.map { cell(r, $0) } ?? "" } }
 
     if let li = h.firstIndex(where: { $0 == "last name" || $0 == "last" || $0 == "surname" }),
        let fi = h.firstIndex(where: { $0 == "first name" || $0 == "first" || $0 == "given name" }) {
         for r in rows.dropFirst() where !cell(r, li).isEmpty {
             pairs.append((cell(r, fi), cell(r, li)))
+            idents.append(ident(r))
         }
     } else {
         let names = ["student", "name", "student name", "sortable name", "full name"]
@@ -107,6 +114,7 @@ func loadRoster(_ url: URL) throws -> [Student] {
             if raw.isEmpty || skip.contains(low) || low == "student, test" || low == "test student" {
                 continue
             }
+            idents.append(ident(r))
             if let comma = raw.firstIndex(of: ",") {
                 pairs.append((raw[raw.index(after: comma)...].trimmingCharacters(in: .whitespaces),
                               raw[..<comma].trimmingCharacters(in: .whitespaces)))
@@ -117,7 +125,87 @@ func loadRoster(_ url: URL) throws -> [Student] {
         }
     }
     guard !pairs.isEmpty else { throw RosterError.empty }
-    return pairs.enumerated().map { Student(id: $0.offset, first: $0.element.0, last: $0.element.1) }
+    return pairs.enumerated().map {
+        Student(id: $0.offset, first: $0.element.0, last: $0.element.1, canvas: idents[$0.offset])
+    }
+}
+
+// MARK: - Canvas upload
+
+/// The identity columns a Canvas gradebook import needs, after "Student".
+let canvasIdentity = ["ID", "SIS User ID", "SIS Login ID", "Section"]
+
+/// An assignment column of a Canvas gradebook export, "Name (12345)".
+struct CanvasColumn: Hashable {
+    let header: String
+    let name: String
+    let points: String       // its Points Possible, or "" if the export has none
+}
+
+private let assignmentPattern = try! NSRegularExpression(pattern: #"^(.*?)\s*\((\d+)\)\s*$"#)
+
+/// The assignment columns of a gradebook export.  Picking one of these keeps
+/// Canvas's "(12345)" on the header; without it Canvas can't tell the column
+/// from a new assignment of the same name and quietly makes a second one.
+func canvasColumns(_ url: URL) -> [CanvasColumn] {
+    guard let data = try? Data(contentsOf: url),
+          let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+    else { return [] }
+    let rows = parseCSV(text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
+    guard let head = rows.first else { return [] }
+    let second = rows.count > 1 ? rows[1] : []
+    let hasPoints = second.first?.trimmingCharacters(in: .whitespaces).lowercased() == "points possible"
+    var out: [CanvasColumn] = []
+    for (i, h) in head.enumerated() {
+        let t = h.trimmingCharacters(in: .whitespaces)
+        let ns = t as NSString
+        guard let m = assignmentPattern.firstMatch(in: t, range: NSRange(location: 0, length: ns.length))
+        else { continue }
+        let pts = hasPoints && i < second.count ? second[i].trimmingCharacters(in: .whitespaces) : ""
+        out.append(CanvasColumn(header: t, name: ns.substring(with: m.range(at: 1)), points: pts))
+    }
+    return out
+}
+
+func canvasNumber(_ v: Double) -> String {
+    v == v.rounded() ? String(Int(v)) : String(v)
+}
+
+func csvField(_ s: String) -> String {
+    s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" })
+        ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
+}
+
+/// A CSV the Canvas gradebook will import: every student who handed in a sheet
+/// gets `points` in `header`.  Students with no sheet are left out, so they keep
+/// whatever Canvas already holds, unless `zeroMissing` writes them a 0.
+func canvasCSV(_ sheets: [Sheet], _ roster: [Student], header: String, points: Double,
+               outOf: String, zeroMissing: Bool) -> String {
+    let got = Set(sheets.map(\.choice).filter { $0 >= 0 })
+    var rows = [["Student"] + canvasIdentity + [header],
+                ["Points Possible", "", "", "", "", outOf.isEmpty ? canvasNumber(points) : outOf]]
+    for st in roster where got.contains(st.id) || zeroMissing {
+        let ident = st.canvas.count == canvasIdentity.count
+            ? st.canvas : [String](repeating: "", count: canvasIdentity.count)
+        rows.append([st.display] + ident + [got.contains(st.id) ? canvasNumber(points) : "0"])
+    }
+    return rows.map { $0.map(csvField).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
+}
+
+/// Why an upload can't be built from this roster, or nil if it can.
+func canvasProblem(_ roster: [Student]) -> String? {
+    roster.contains(where: { ($0.canvas.first ?? "").isEmpty })
+        ? "the roster has no Canvas ID column — use a Canvas gradebook export (Grades → Export)"
+        : nil
+}
+
+/// The header to write: an existing column's, or a new assignment's name.
+func resolveColumn(_ wanted: String, _ columns: [CanvasColumn]) -> CanvasColumn {
+    let w = wanted.trimmingCharacters(in: .whitespaces)
+    if let c = columns.first(where: { $0.header == w || $0.name.lowercased() == w.lowercased() }) { return c }
+    let partial = columns.filter { $0.name.lowercased().contains(w.lowercased()) }
+    if partial.count == 1 { return partial[0] }
+    return CanvasColumn(header: w, name: w, points: "")
 }
 
 /// Names Vision should prefer when a scrawl could be read either way.
@@ -407,11 +495,15 @@ func runCLI(_ args: [String]) -> Int32 {
     let usage = """
         usage: scansplit --scan bulk.pdf --roster roster.csv --pages N --rect x,y,w,h
                          [--name-page P] [--out DIR] [--crops DIR]
+                         [--canvas FILE --assignment NAME [--points N] [--missing zero]]
 
           --rect       the name region as fractions of the page, origin top-left
           --name-page  which page of each student's set holds the name (default 1)
           --out        write LastName_FirstName.pdf files here (else: report only)
           --crops      also save each sheet's name crop as a PNG, to check the region
+          --canvas     write a Canvas gradebook import giving each student with a sheet
+                       --points (default 1) in --assignment; with --missing zero the
+                       students with no sheet get 0 instead of being left out
         """
     if args.contains("--help") { print(usage); return 0 }
     guard let scan = value("--scan"), let rosterPath = value("--roster"),
@@ -467,6 +559,26 @@ func runCLI(_ args: [String]) -> Int32 {
             print("wrote \(urls.count) files to \(dir)")
         } catch { print(error.localizedDescription); return 1 }
     }
+    if let out = value("--canvas") {
+        guard let wanted = value("--assignment"), !wanted.isEmpty else {
+            print("--canvas needs --assignment NAME"); return 2
+        }
+        if let p = canvasProblem(roster) { print("canvas: \(p)"); return 1 }
+        var dup = Set<Int>(), seenC = Set<Int>()
+        for s in sheets where s.choice >= 0 && !seenC.insert(s.choice).inserted { dup.insert(s.choice) }
+        if !dup.isEmpty {
+            print("canvas: two sheets matched to " + dup.map { roster[$0].display }.joined(separator: "; ")
+                  + " — settle it in the app's review first"); return 1
+        }
+        let col = resolveColumn(wanted, canvasColumns(URL(fileURLWithPath: rosterPath)))
+        let pts = value("--points").flatMap(Double.init) ?? 1
+        let csv = canvasCSV(sheets, roster, header: col.header, points: pts, outOf: col.points,
+                            zeroMissing: value("--missing") == "zero")
+        do { try csv.write(toFile: out, atomically: true, encoding: .utf8) } catch {
+            print("couldn't write \(out)"); return 1
+        }
+        print("wrote \(out) — column \"\(col.header)\"" + (col.header == col.name ? " (a new assignment)" : ""))
+    }
     return 0
 }
 
@@ -482,6 +594,7 @@ final class Model: ObservableObject {
     @Published var rosterURL: URL?
     @Published var roster: [Student] = []
     @Published var rosterError: String?
+    @Published var columns: [CanvasColumn] = []
 
     // The settings a worksheet keeps from week to week are remembered.
     @Published var perStudent: Int { didSet { defaults.set(perStudent, forKey: "perStudent") } }
@@ -492,6 +605,8 @@ final class Model: ObservableObject {
         }
     }
     @Published var outDir: URL? { didSet { defaults.set(outDir?.path, forKey: "outDir") } }
+    @Published var canvasPoints: Double { didSet { defaults.set(canvasPoints, forKey: "canvasPoints") } }
+    @Published var canvasZero: Bool { didSet { defaults.set(canvasZero, forKey: "canvasZero") } }
 
     @Published var busy = false
     @Published var progress = 0.0
@@ -509,6 +624,8 @@ final class Model: ObservableObject {
             if v.count == 4 { nameRect = CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) }
         }
         if let p = defaults.string(forKey: "outDir") { outDir = URL(fileURLWithPath: p) }
+        canvasPoints = defaults.object(forKey: "canvasPoints") as? Double ?? 1
+        canvasZero = defaults.bool(forKey: "canvasZero")
     }
 
     var pageCount: Int { doc?.pageCount ?? 0 }
@@ -554,9 +671,11 @@ final class Model: ObservableObject {
         rosterURL = url
         do {
             roster = try loadRoster(url)
+            columns = canvasColumns(url)
             rosterError = nil
         } catch {
             roster = []
+            columns = []
             rosterError = error.localizedDescription
         }
         sheets = []
@@ -573,6 +692,10 @@ final class Model: ObservableObject {
         p.directoryURL = outDir
         if p.runModal() == .OK, let u = p.url { outDir = u }
     }
+
+    /// The folder the scan itself is in.
+    var scanDir: URL? { scanURL?.deletingLastPathComponent() }
+    var outIsScanDir: Bool { outDir?.standardizedFileURL == scanDir?.standardizedFileURL }
 
     func run(then done: @escaping () -> Void) {
         guard ready, let url = scanURL, let rect = nameRect else { return }
@@ -619,6 +742,30 @@ final class Model: ObservableObject {
             status = "Saved \(saved.count) PDFs to \(dir.lastPathComponent)"
         } catch {
             status = error.localizedDescription
+        }
+    }
+
+    /// Ask where, then write the Canvas import.  Returns true once written.
+    func saveCanvas(_ col: CanvasColumn) -> Bool {
+        guard duplicates.isEmpty, canvasProblem(roster) == nil else { return false }
+        let p = NSSavePanel()
+        p.allowedContentTypes = [.commaSeparatedText]
+        p.canCreateDirectories = true
+        p.directoryURL = outDir ?? scanURL?.deletingLastPathComponent()
+        p.nameFieldStringValue = filePart(col.name.replacingOccurrences(of: " ", with: "-"))
+            .replacingOccurrences(of: "--", with: "-") + "_canvas.csv"
+        p.message = "Import this in Canvas: Grades → Import"
+        guard p.runModal() == .OK, let url = p.url else { return false }
+        let csv = canvasCSV(sheets, roster, header: col.header, points: canvasPoints,
+                            outOf: col.points, zeroMissing: canvasZero)
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            saved = [url]
+            status = "Wrote \(url.lastPathComponent) — import it in Canvas under Grades → Import"
+            return true
+        } catch {
+            status = "couldn't write \(url.lastPathComponent)"
+            return false
         }
     }
 }
@@ -719,6 +866,9 @@ struct MainView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
                     .help(m.outDir?.path ?? "")
+                Button("Scan's folder") { m.outDir = m.scanDir }
+                    .disabled(m.scanDir == nil || m.outIsScanDir)
+                    .help(m.scanDir.map { "save beside the scan, in \($0.path)" } ?? "drop a scan first")
                 Button("Choose…") { m.chooseOutDir() }
             }
 
@@ -924,6 +1074,7 @@ struct SheetRow: View {
 struct ReviewView: View {
     @EnvironmentObject var m: Model
     @State private var onlyFlagged = false
+    @State private var showCanvas = false
 
     var body: some View {
         let dups = m.duplicates
@@ -967,6 +1118,12 @@ struct ReviewView: View {
                 if !m.saved.isEmpty {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(m.saved) }
                 }
+                Button("Canvas CSV…") { showCanvas = true }
+                    .disabled(!dups.isEmpty || m.sheets.isEmpty || canvasProblem(m.roster) != nil)
+                    .help(canvasProblem(m.roster) ?? "a gradebook import giving each student with a sheet the same score")
+                Button("Scan's folder") { m.outDir = m.scanDir }
+                    .disabled(m.scanDir == nil || m.outIsScanDir)
+                    .help(m.scanDir.map { "save beside the scan, in \($0.path)" } ?? "")
                 Button(m.outDir == nil ? "Choose folder…" : "Change folder…") { m.chooseOutDir() }
                 Button("Save \(m.sheets.count) PDFs") { m.save() }
                     .keyboardShortcut(.defaultAction)
@@ -976,6 +1133,75 @@ struct ReviewView: View {
             .padding(12)
         }
         .frame(minWidth: 780, minHeight: 560)
+        .sheet(isPresented: $showCanvas) { CanvasView(done: { showCanvas = false }) }
+    }
+}
+
+/// The Canvas upload: one score for every student who handed a sheet in.
+struct CanvasView: View {
+    @EnvironmentObject var m: Model
+    let done: () -> Void
+    @State private var pick = ""         // an existing column's header; "" = a new assignment
+    @State private var newName = ""
+
+    var column: CanvasColumn? {
+        if !pick.isEmpty { return m.columns.first { $0.header == pick } }
+        let n = newName.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? nil : CanvasColumn(header: n, name: n, points: "")
+    }
+
+    var body: some View {
+        let got = Set(m.sheets.map(\.choice).filter { $0 >= 0 }).count
+        let missing = m.roster.count - got
+        let unmatched = m.sheets.filter { $0.choice < 0 }.count
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Canvas upload").font(.title3.bold())
+            Picker("Assignment", selection: $pick) {
+                ForEach(m.columns, id: \.header) { c in
+                    Text(c.points.isEmpty ? c.name : "\(c.name)  (\(c.points) pts)").tag(c.header)
+                }
+                if !m.columns.isEmpty { Divider() }
+                Text("New assignment…").tag("")
+            }
+            if pick.isEmpty {
+                TextField("Assignment name", text: $newName)
+                Text(m.columns.isEmpty
+                     ? "This roster has no assignment columns, so Canvas will create the assignment on import. "
+                       + "To fill one that already exists, export the gradebook again after making it."
+                     : "Canvas will create this as a new assignment on import.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Text("Points for turning it in")
+                TextField("", value: $m.canvasPoints, format: .number).frame(width: 60)
+                if let c = column, !c.points.isEmpty {
+                    Text("out of \(c.points)").foregroundStyle(.secondary)
+                }
+            }
+            Toggle("Give 0 to students with no sheet", isOn: $m.canvasZero)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(got) students get \(canvasNumber(m.canvasPoints))")
+                if missing > 0 {
+                    Text("\(missing) with no sheet " + (m.canvasZero ? "get 0" : "are left as they are in Canvas"))
+                }
+                if unmatched > 0 {
+                    Text("\(unmatched) unmatched sheet\(unmatched == 1 ? " is" : "s are") left out — "
+                         + "match them in the review first").foregroundStyle(.orange)
+                }
+            }
+            .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Save CSV…") { if let c = column, m.saveCanvas(c) { done() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(column == nil)
+            }
+        }
+        .padding(18)
+        .frame(width: 440)
+        .onAppear { if pick.isEmpty, let last = m.columns.last { pick = last.header } }
     }
 }
 

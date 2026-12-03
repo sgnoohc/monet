@@ -58,6 +58,24 @@ the student it was matched to, in a menu you can change.
 Above the list: the students with no sheet — the absentees, or a sheet read as
 someone else.
 
+### Canvas upload
+
+For a worksheet worth a point for turning it in: in the review, **Canvas CSV…**
+writes a file to import under Canvas **Grades → Import**.
+
+- **Assignment** — pick one of the roster's assignment columns, so the scores
+  land on the assignment that already exists (its `(12345)` is kept), or choose
+  **New assignment…** and name it, and Canvas creates it on import.
+- **Points for turning it in** — what every student with a sheet gets
+  (default 1, remembered).
+- **Give 0 to students with no sheet** — off by default: absentees are left
+  out of the file, so Canvas keeps whatever it already has for them.
+
+The roster has to be a Canvas gradebook export (Grades → Export), since Canvas
+matches an import by its own student ID. To fill an assignment you have just
+made, export the gradebook again after making it. Unmatched sheets are left
+out, so match them in the review first.
+
 ## How names are matched
 
 The same method as [redpen](../redpen), ported to Swift:
@@ -82,8 +100,10 @@ checking a region or scripting:
 ```bash
 B=dist/scansplit.app/Contents/MacOS/scansplit
 $B --scan bulk.pdf --roster roster.csv --pages 2 --rect 0.45,0.11,0.45,0.07 \
-   [--name-page 1] [--out DIR] [--crops DIR]
+   [--name-page 1] [--out DIR] [--crops DIR] \
+   [--canvas FILE --assignment NAME [--points 1] [--missing zero]]
 ```
 
 `--rect` is `x,y,w,h` as fractions of the page, origin top-left. Without
-`--out` it only reports; `--crops` saves each sheet's name crop as a PNG.
+`--out` it only reports; `--crops` saves each sheet's name crop as a PNG;
+`--canvas` writes the Canvas upload described above.
