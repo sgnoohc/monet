@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scansort"
+version = "0.1.0"
+description = "Split a bulk scan of paper into per-student PDFs, named by reading the handwriting -- entirely on your own Mac"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["pypdf>=3.0"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "Topic :: Education",
+]
+
+[project.scripts]
+scansort = "scansort.cli:main"
+
+[tool.setuptools]
+packages = ["scansort"]
+
+[tool.setuptools.package-data]
+scansort = ["swift/*.swift"]

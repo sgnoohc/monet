@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.scansort.json
+tests/fixture.pdf
+tests/fixture_roster.csv
