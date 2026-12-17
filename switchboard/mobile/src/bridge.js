@@ -1,6 +1,7 @@
 // Phone version of the desktop preload: provides `window.sb` with the same
-// API, but runs the providers right here in the page. Accounts arrive by
-// scanning the setup QR code shown by the Mac app.
+// API, but runs the providers right here in the page. Accounts are signed in
+// on the phone (Settings), or copied by scanning the setup QR code shown by
+// the Mac app.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Preferences } from '@capacitor/preferences';
@@ -107,39 +108,88 @@ function startProvider(p) {
   p.connect();
 }
 
-function stopAll() {
-  for (const [id, p] of providers) {
-    p.removeAllListeners();
-    p.disconnect();
-    providers.delete(id);
-    delete statuses[id];
-    emit('conversations', { provider: id, list: [] });
-    emit('status', { provider: id, state: 'off' });
-  }
+function stopProvider(id) {
+  const p = providers.get(id);
+  if (!p) return;
+  p.removeAllListeners();
+  p.disconnect();
+  providers.delete(id);
+  delete statuses[id];
+  emit('conversations', { provider: id, list: [] });
+  emit('status', { provider: id, state: 'off' });
 }
 
-function startAll() {
+function stopAll() {
+  for (const id of [...providers.keys()]) stopProvider(id);
+}
+
+function startDiscord() {
+  stopProvider('discord');
   if (secrets.discord) startProvider(new DiscordProvider(secrets.discord, { os: 'Android' }));
+}
+
+function startMattermost() {
+  stopProvider('mattermost');
   if (secrets.mattermost && config.mattermost.url) {
     startProvider(new MattermostProvider(config.mattermost.url, secrets.mattermost, { poll: true }));
   }
-  for (const a of config.slack) {
-    const sec = secrets[`slack-${a.id}`];
-    if (!sec) continue;
-    startProvider(new SlackProvider({
-      teamId: a.id,
-      teamName: a.name,
-      userToken: sec.userToken,
-      appToken: sec.appToken,
-      cache: {
-        load: () => caches[a.id],
-        save: data => {
-          caches[a.id] = data;
-          Preferences.set({ key: `cache-slack-${a.id}`, value: JSON.stringify(data) });
-        },
+}
+
+function startSlack(a) {
+  stopProvider(`slack-${a.id}`);
+  const sec = secrets[`slack-${a.id}`];
+  if (!sec) return;
+  caches[a.id] ??= null;
+  startProvider(new SlackProvider({
+    teamId: a.id,
+    teamName: a.name,
+    userToken: sec.userToken,
+    appToken: sec.appToken,
+    cache: {
+      load: () => caches[a.id],
+      save: data => {
+        caches[a.id] = data;
+        Preferences.set({ key: `cache-slack-${a.id}`, value: JSON.stringify(data) });
       },
-    }));
-  }
+    },
+  }));
+}
+
+function startAll() {
+  startDiscord();
+  startMattermost();
+  for (const a of config.slack) startSlack(a);
+}
+
+// Signing in on the phone itself (Settings → Discord / Mattermost / Slack), the
+// same steps as the Mac app's. The login pages run in WebLoginPlugin.java.
+const WebLogin = registerPlugin('WebLogin');
+
+function normalizeUrl(url) {
+  url = String(url || '').trim();
+  if (!url) throw new Error('Type your server address first');
+  const u = new URL(/^https?:\/\//.test(url) ? url : `https://${url}`);
+  if (u.protocol !== 'https:') throw new Error('Server address must use https');
+  return u.origin;
+}
+
+async function useDiscordToken(token) {
+  token = String(token || '').trim().replace(/^"|"$/g, '');
+  if (!token) throw new Error('Paste a token first');
+  secrets.discord = token;
+  await saveSecrets();
+  startDiscord();
+  return settings();
+}
+
+async function useMattermostToken(base, token) {
+  token = String(token || '').trim();
+  if (!token) throw new Error('Paste a token first');
+  config.mattermost.url = base;
+  secrets.mattermost = token;
+  await Promise.all([saveConfig(), saveSecrets()]);
+  startMattermost();
+  return settings();
 }
 
 async function scanOnce() {
@@ -391,7 +441,7 @@ window.sb = {
   },
   async searchGifs(query) {
     const source = providers.get('discord') || providers.get('mattermost');
-    if (!source?.searchGifs) throw new Error('GIF search needs Discord or Mattermost. Add one from your Mac first.');
+    if (!source?.searchGifs) throw new Error('GIF search needs Discord or Mattermost. Add one in Settings first.');
     return source.searchGifs(query);
   },
   async markRead(key) {
@@ -435,15 +485,82 @@ window.sb = {
       config.slack.push({ id: a.id, name: a.name });
     }
     await Promise.all([saveConfig(), saveSecrets()]);
-    for (const a of config.slack) caches[a.id] ??= null;
     startAll();
     return kind;
   },
   async removeAll() {
+    stopAll();
     secrets = {};
     config.slack = [];
     config.mattermost.url = '';
     await Promise.all([saveConfig(), saveSecrets()]);
+  },
+
+  // Discord: its own login page, or a pasted token.
+  async discordBrowserLogin() {
+    const { value } = await WebLogin.open({
+      url: 'https://discord.com/login',
+      mode: 'discord',
+      title: 'Sign in to Discord',
+      ignore: secrets.discord || '',
+    });
+    return useDiscordToken(value);
+  },
+  setDiscordToken: token => useDiscordToken(token),
+  async removeDiscord() {
+    delete secrets.discord;
+    await saveSecrets();
+    stopProvider('discord');
+    await WebLogin.forget({ origin: 'https://discord.com' }).catch(() => {});
+    return settings();
+  },
+
+  // Mattermost: the server's normal login page (SSO included), or a personal access token.
+  async mattermostBrowserLogin(url) {
+    const base = normalizeUrl(url);
+    const { value } = await WebLogin.open({
+      url: `${base}/login`,
+      mode: 'cookie',
+      title: 'Sign in to Mattermost',
+      cookieUrl: base,
+      cookieName: 'MMAUTHTOKEN',
+      ignore: base === config.mattermost.url ? secrets.mattermost || '' : '',
+    });
+    return useMattermostToken(base, value);
+  },
+  setMattermostToken: (url, token) => useMattermostToken(normalizeUrl(url), token),
+  async removeMattermost() {
+    const base = config.mattermost.url;
+    delete secrets.mattermost;
+    await saveSecrets();
+    stopProvider('mattermost');
+    if (base) await WebLogin.forget({ origin: base, cookieName: 'MMAUTHTOKEN' }).catch(() => {});
+    return settings();
+  },
+
+  // Slack: the two tokens from your own Slack app, as on the Mac.
+  async addSlack(userToken, appToken) {
+    userToken = String(userToken || '').trim();
+    appToken = String(appToken || '').trim();
+    if (!userToken.startsWith('xoxp-')) throw new Error('The User OAuth Token starts with xoxp-');
+    if (!appToken.startsWith('xapp-')) throw new Error('The app-level token starts with xapp-');
+    const res = await fetch('https://slack.com/api/auth.test', { method: 'POST', headers: { Authorization: `Bearer ${userToken}` } });
+    const auth = await res.json();
+    if (!auth.ok) throw new Error(`Slack rejected the user token (${auth.error})`);
+    const account = { id: auth.team_id, name: auth.team };
+    secrets[`slack-${account.id}`] = { userToken, appToken };
+    config.slack = [...config.slack.filter(a => a.id !== account.id), account];
+    await Promise.all([saveConfig(), saveSecrets()]);
+    startSlack(account);
+    return settings();
+  },
+  async removeSlack(id) {
+    delete secrets[`slack-${id}`];
+    config.slack = config.slack.filter(a => a.id !== id);
+    delete caches[id];
+    await Promise.all([saveConfig(), saveSecrets(), Preferences.remove({ key: `cache-slack-${id}` })]);
+    stopProvider(`slack-${id}`);
+    return settings();
   },
   popupMenu: items => actionSheet(items),
   copyText: text => navigator.clipboard?.writeText(text),

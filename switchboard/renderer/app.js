@@ -2800,8 +2800,21 @@ async function run(btn, fn) {
 function discordSection() {
   const s = state.settings;
   const input = h('input', { type: 'password', placeholder: s.hasDiscord ? 'Paste a new token to replace it' : 'Paste your Discord token', autocomplete: 'off' });
-  const save = h('button', { class: 'btn primary', onclick: () => run(save, () => sb.setDiscordToken(input.value)) }, s.hasDiscord ? 'Replace' : 'Connect');
+  const save = h('button', { class: `btn${MOBILE ? '' : ' primary'}`, onclick: () => run(save, () => sb.setDiscordToken(input.value)) }, MOBILE ? 'Use token' : s.hasDiscord ? 'Replace' : 'Connect');
   const remove = h('button', { class: 'btn danger', onclick: () => run(remove, () => sb.removeDiscord()) }, 'Disconnect');
+  if (MOBILE) {
+    // The phone signs in through Discord's own login page; a token is the fallback.
+    const login = h('button', { class: 'btn primary', onclick: () => run(login, () => sb.discordBrowserLogin()) }, s.hasDiscord ? 'Sign in again' : 'Sign in with Discord');
+    return h('section', {},
+      h('h3', {}, h('span', { class: 'svc-badge svc-discord', style: 'position:static' }, 'D'), 'Discord'),
+      statusLine('discord'),
+      h('div', { class: 'row' }, login, s.hasDiscord ? remove : null),
+      h('p', {}, 'Opens Discord\'s normal login page. It closes by itself once you are in.'),
+      h('details', {},
+        h('summary', {}, 'Paste a token instead'),
+        h('div', { class: 'row' }, input, save)),
+      h('p', { class: 'warn' }, 'Using a user token in a third-party client is against Discord\'s terms and carries a small risk of account action. The login stays in this app\'s private storage on the phone. Changing your Discord password signs it out.'));
+  }
   return h('section', {},
     h('h3', {}, h('span', { class: 'svc-badge svc-discord', style: 'position:static' }, 'D'), 'Discord'),
     statusLine('discord'),
@@ -3069,10 +3082,8 @@ function phoneAccountsSection() {
   }, 'Scan setup code');
   const remove = h('button', { class: 'btn danger', onclick: async () => { await sb.removeAll(); location.reload(); } }, 'Remove all accounts');
   return h('section', {},
-    h('h3', {}, 'Accounts'),
-    ...connected.map(s => h('div', { class: 'row' }, h('div', { style: 'flex:1;min-width:0' }, h('div', {}, s.label), statusLine(s.provider)))),
-    connected.length ? null : h('p', {}, 'No accounts on this phone yet.'),
-    h('p', {}, 'On your Mac, open Switchboard → Settings → Set up phone → Show setup code, then scan it here. Scan the second code too to copy your groups and nicknames. Scanning accounts again replaces them.'),
+    h('h3', {}, 'Copy from your Mac'),
+    h('p', {}, 'Sign in to each service below, or copy everything from the Mac app: on your Mac, open Switchboard → Settings → Set up phone → Show setup code, then scan it here. Scan the second code too to copy your groups and nicknames. Scanning accounts replaces the ones on this phone.'),
     h('div', { class: 'row' }, scan, connected.length ? remove : null));
 }
 
@@ -3089,7 +3100,8 @@ function renderSettings() {
   }
   const s = state.settings;
   const children = [h('h2', {}, MOBILE ? 'Settings' : 'Accounts')];
-  if (MOBILE) children.push(phoneAccountsSection());
+  if (MOBILE && s.demo) children.push(h('p', {}, 'Demo mode: showing sample conversations.'));
+  else if (MOBILE) children.push(discordSection(), mattermostSection(), slackSection(), phoneAccountsSection());
   else if (s.demo) children.push(h('p', {}, 'Demo mode: showing sample conversations. Run the app normally to connect real accounts.'));
   else children.push(discordSection(), mattermostSection(), slackSection(), webAppsSection(), syncSection(), phoneSection());
   children.push(appearanceSection());

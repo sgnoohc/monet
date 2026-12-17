@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FileViewerPlugin.class);
         registerPlugin(ShareInPlugin.class);
         registerPlugin(DisplayPlugin.class);
+        registerPlugin(WebLoginPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
