@@ -53,11 +53,11 @@ export class Physics {
     return hit;
   }
 
-  // Distance along the unit ray to the first solid, or max.
-  ray(ox, oy, oz, dx, dy, dz, max) {
+  // Distance along the unit ray to the first solid, or max. `through`: ignore windows and glass doors.
+  ray(ox, oy, oz, dx, dy, dz, max, through) {
     let best = max;
     for (const b of this.solids) {
-      if (!b.on) continue;
+      if (!b.on || through && b.glass) continue;
       const rx = ox - b.x, rz = oz - b.z;
       const reach = b.r + max;
       if (rx * rx + rz * rz > reach * reach) continue;

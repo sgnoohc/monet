@@ -63,7 +63,7 @@ function opening(k, w, o, t, ext, g) {
 }
 function window_(k, o, a, b, lo, hi, m) {
   k.rbox('trim', a - .34, b + .34, m - .05, m + .13, lo - .03, lo + .05, .02); k.rbox('trim', a - .27, b + .27, m, m + .055, lo - .3, lo - .03, .012, { skip: 'y-' }); k.box('trim', a, b, -m + .1, m, lo - .03, lo + .03, { skip: 'd' });
-  const V = (x0, x1, v0, v1, h0, h1) => k.rbox('vinyl', x0, x1, v0, v1, h0, h1, .012, { den: .6 }), mid = (lo + hi) / 2, f0 = -m - .02, f1 = -m + .2; k.solid(a, b, -.12, .12, lo, hi);
+  const V = (x0, x1, v0, v1, h0, h1) => k.rbox('vinyl', x0, x1, v0, v1, h0, h1, .012, { den: .6 }), mid = (lo + hi) / 2, f0 = -m - .02, f1 = -m + .2; k.solid(a, b, -.12, .12, lo, hi).glass = true;
   const unit = (x0, x1) => { V(x0, x0 + .12, f0, f1, lo, hi); V(x1 - .12, x1, f0, f1, lo, hi); V(x0, x1, f0, f1, lo, lo + .11); V(x0, x1, f0, f1, hi - .11, hi);
     const pane = (p, q, h0, h1, v) => { k.poly('glass', [[p, v, h0], [q, v, h0], [q, v, h1], [p, v, h1]]); }, sash = (h0, h1, v) => { const s = .13, p = x0 + .1, q = x1 - .1; V(p, p + s, v - .05, v + .05, h0, h1); V(q - s, q, v - .05, v + .05, h0, h1); V(p, q, v - .05, v + .05, h0, h0 + s); V(p, q, v - .05, v + .05, h1 - s, h1); pane(p + s, q - s, h0 + s, h1 - s, v);
       if (o.prairie) { for (const r of [p + s + .32, q - s - .32]) k.box('vinyl', r - .03, r + .03, v - .015, v + .015, h0 + s, h1 - s, { skip: 'u d', den: 1 }); for (const r of h0 < mid - .3 ? [h0 + s + .32] : [h1 - s - .32]) k.box('vinyl', p + s, q - s, v - .015, v + .015, r - .03, r + .03, { skip: 'x- x+', den: 1 }); } };
@@ -92,7 +92,7 @@ function pocket(k, o, a, b, top) { // slides into the wall at the far end
 function slider(k, o, a, b, hi, m, g) {
   const V = (x0, x1, v0, v1, h0, h1) => k.rbox('vinyl', x0, x1, v0, v1, h0, h1, .015, { den: .6 }), c = (a + b) / 2; V(a, a + .15, -m, m - .05, 0, hi); V(b - .15, b, -m, m - .05, 0, hi); V(a, b, -m, m - .05, hi - .15, hi); V(a, b, -m, m - .05, -.02, .07);
   const panel = (x0, x1, v) => { const s = .25; V(x0, x0 + s, v - .06, v + .06, .07, hi - .14); V(x1 - s, x1, v - .06, v + .06, .07, hi - .14); V(x0, x1, v - .06, v + .06, .07, .42); V(x0, x1, v - .06, v + .06, hi - .4, hi - .14); k.poly('glass', [[x0 + s, v, .42], [x1 - s, v, .42], [x1 - s, v, hi - .4], [x0 + s, v, hi - .4]]); };
-  panel(c - .13, b - .12, -.12); k.solid(c, b, -.2, .15, 0, hi); const solid = k.solid(a, c, -.12, .12, 0, hi), A = k.T([0, 0, 0]), B = k.T([1, 0, 0]);
+  panel(c - .13, b - .12, -.12); k.solid(c, b, -.2, .15, 0, hi).glass = true; const solid = k.solid(a, c, -.12, .12, 0, hi), A = k.T([0, 0, 0]), B = k.T([1, 0, 0]); solid.glass = true;
   const d = register(k, o, { type: 'slide', piv: k.T([a, 0, 0]), mid: k.T([(a + c) / 2, 0, 0]), dirv: [B[0] - A[0], B[1] - A[1]], solid, w: c - a - .1 }); k.group = 'door' + d.id; panel(a + .12, c + .13, .05); k.rbox('vinyl', a + .19, a + .29, .1, .2, 2.7, 3.7, .03); k.group = 'static';
 }
 function garage(k, o, a, b, hi, m) {

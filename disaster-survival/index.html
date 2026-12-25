@@ -12,7 +12,9 @@
   .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
   .playing .hud { opacity: 1; }
   #place { left: 20px; top: 16px; font-size: 20px; font-weight: 600; }
-  #goal { left: 20px; top: 52px; max-width: min(300px, 60vw); font-size: 14px; line-height: 1.45; background: #10191fb3; padding: 7px 12px 9px; border-radius: 6px; } #goal b { display: block; } #goal:empty { display: none; }
+  #goal { left: 20px; top: 52px; max-width: min(300px, 60vw); font-size: 14px; line-height: 1.45; background: #10191fb3; padding: 7px 12px 9px; border-radius: 6px; } #goal b { display: block; } #goal p { margin: 0; color: inherit; } #goal p:empty, #list[hidden] { display: none; }
+  #list { margin: 4px 0 6px; } #list div { display: flex; align-items: center; gap: 6px; } #list span:first-child { width: 66px; text-transform: capitalize; } #list span:last-child { margin-left: 6px; color: #c9d4da; }
+  #list i { width: 13px; height: 13px; border: 2px solid #ffffffa0; border-radius: 3px; } #list .held { border-color: #f2b632; background: linear-gradient(0deg, #f2b632 50%, transparent 50%); } #list .in { border-color: #f2b632; background: #f2b632; }
   #storm { left: 50%; top: 14px; transform: translateX(-50%); text-align: center; background: #10191fcc; padding: 6px 20px 8px; border-radius: 6px; white-space: nowrap; } #storm[hidden] { display: none; }
   #storm b { display: block; font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; } #storm b:empty { display: none; } #storm.soon { background: #a3231bdd; }
   @media (max-width: 620px) { #storm { top: 48px; } }
@@ -38,12 +40,12 @@
 <body>
 <canvas id="view"></canvas>
 <div class="hud" id="place"></div>
-<div class="hud" id="goal"></div>
+<div class="hud" id="goal"><b></b><div id="list" hidden></div><p></p></div>
 <div class="hud" id="storm" role="timer" hidden><span></span><b></b></div>
 <div class="hud" id="prompt"></div>
 <main id="menu"><div>
   <h1>Hurricane Survival</h1>
-  <p>The storm isn't here yet. Visit every room to get to know the house. After the last one, you have one minute until the hurricane arrives.</p>
+  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have one minute to pack them into the three suitcases before the hurricane arrives.</p>
   <dl>
     <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
     <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>

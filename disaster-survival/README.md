@@ -2,7 +2,8 @@
 
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
 You start outside a house. Visit every room (halls and closets don't count) and a one-minute countdown to the hurricane begins.
-The storm itself, with its sky and sound, comes next.
+In that minute you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
+back corner of the great room, and pack them. Getting away by car, and the storm's sky and sound, come next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -32,6 +33,9 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/player.js`, `src/input.js` | The player and camera; keyboard, mouse, gamepad, touch |
 | `src/physics.js` | Collisions, floor heights, ray casts (no three.js) |
 | `src/story.js` | What happens when: rooms to visit, the countdown, the hurricane's arrival (no three.js) |
+| `src/packing.js` | The packing job: what there is to find and where, the suitcases, what is packed (no three.js). **Move things here.** |
+| `src/props.js` | Models of those things, drawn in code, and how they move and are lit |
+| `src/reach.js` | What the player can take or open from where they stand (no three.js) |
 | `src/main.js` | Scene, exposure, on-screen text and game loop |
 | `assets/` | Textures, sky photo and baked light, all made by the scripts in `tools/` |
 
@@ -41,11 +45,12 @@ the garage interior and most of the half bath don't appear in it, so those are e
 ## After changing the house
 
     node test/story.js             # the room list and countdown behave
-    node test/walk.js              # every room is reachable; the house is sealed with the doors shut
+    node test/packing.js           # everything to pack can be reached, with time to spare
+    node test/walk.js              # every room is reachable, every door works from both sides, the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
 
-Bake again after any change to shapes, colours in `kit.js`, or lamps. If the browser console says the baked
+Bake again after any change to shapes, colours in `kit.js`, or lamps. Things in `packing.js` and `props.js` are lit live and need no bake. If the browser console says the baked
 light does not match the house, this step was missed.
 
 ## Run
