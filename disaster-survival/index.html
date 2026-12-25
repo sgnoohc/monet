@@ -12,6 +12,10 @@
   .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
   .playing .hud { opacity: 1; }
   #place { left: 20px; top: 16px; font-size: 20px; font-weight: 600; }
+  #goal { left: 20px; top: 52px; max-width: min(300px, 60vw); font-size: 14px; line-height: 1.45; background: #10191fb3; padding: 7px 12px 9px; border-radius: 6px; } #goal b { display: block; } #goal:empty { display: none; }
+  #storm { left: 50%; top: 14px; transform: translateX(-50%); text-align: center; background: #10191fcc; padding: 6px 20px 8px; border-radius: 6px; white-space: nowrap; } #storm[hidden] { display: none; }
+  #storm b { display: block; font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; } #storm b:empty { display: none; } #storm.soon { background: #a3231bdd; }
+  @media (max-width: 620px) { #storm { top: 48px; } }
   #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); background: #10191fcc; padding: 6px 14px; border-radius: 6px; white-space: nowrap; }
   #prompt:empty { display: none; }
   #menu { position: fixed; inset: 0; display: flex; align-items: flex-end; padding: clamp(20px, 5vw, 64px); background: linear-gradient(75deg, #0d171eeb 0%, #0d171ea8 38%, transparent 70%); }
@@ -34,10 +38,12 @@
 <body>
 <canvas id="view"></canvas>
 <div class="hud" id="place"></div>
+<div class="hud" id="goal"></div>
+<div class="hud" id="storm" role="timer" hidden><span></span><b></b></div>
 <div class="hud" id="prompt"></div>
 <main id="menu"><div>
   <h1>Hurricane Survival</h1>
-  <p>The storm isn't here yet. Walk around the house, open the doors and get to know the place.</p>
+  <p>The storm isn't here yet. Visit every room to get to know the house. After the last one, you have one minute until the hurricane arrives.</p>
   <dl>
     <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
     <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>

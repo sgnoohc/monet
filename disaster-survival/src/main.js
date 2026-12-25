@@ -5,6 +5,7 @@ import { Player } from './player.js';
 import { Input } from './input.js';
 import { Post } from './post.js';
 import { makeNature } from './nature.js';
+import { Story, ROOMS } from './story.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -36,6 +37,13 @@ function nearest() {
     if (reach < bd && (l < .8 || (dx * fx + dz * fz) / l > .35)) { best = d; bd = reach; } } return best;
 }
 const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+
+const story = new Story(), storm = $('storm'), goal = $('goal'), goalCount = document.createElement('b'), goalLeft = document.createElement('span'); goal.append(goalCount, goalLeft);
+function showStory() {
+  const exploring = story.phase === 'explore', here = story.phase === 'hurricane'; goal.hidden = !exploring; storm.hidden = exploring;
+  if (exploring) { setText(goalCount, `Rooms visited: ${story.seen.size} of ${ROOMS.length}`); setText(goalLeft, `Still to see: ${story.unseen.join(', ')}`); return; }
+  setText(storm.firstChild, here ? 'The hurricane is here' : 'Hurricane arrives in'); setText(storm.lastChild, here ? '' : story.clock); storm.classList.toggle('soon', here || story.left <= 10);
+}
 function start() { input.playing = true; document.body.classList.add('playing'); input.lock(canvas); }
 function pause() { input.playing = false; input.keys.clear(); document.body.classList.remove('playing'); $('start').textContent = 'Keep walking'; }
 $('start').onclick = start; document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && input.device === 'keyboard') pause(); });
@@ -68,10 +76,10 @@ function frame() {
   if (player.pos.distanceToSquared(last) > 1e-7 || player.speed > .05) { last.copy(player.pos); moving = 2; }
   if (moving > 0) { renderer.shadowMap.needsUpdate = true; moving--; }
   player.light(lightAt, U); expose(cam ? 9 : dt);
-  setText($('place'), roomAt(...toPlan(player.pos.x, player.pos.z)));
+  const room = roomAt(...toPlan(player.pos.x, player.pos.z)); setText($('place'), room); if (input.playing) story.update(Math.min(raw, .25), room); showStory();
   setText($('prompt'), near && input.playing ? `${{ gamepad: 'X', touch: 'Tap Use' }[input.device] || 'E'}: ${near.open ? 'close' : 'open'} ${near.name}` : '');
   renderer.info.reset(); glass.draw(renderer, camera, nature.near); renderer.setRenderTarget(post.main); renderer.render(scene, camera); post.finish(exposure, U.time.value, white);
   if (++frames === 3) document.body.classList.add('ready');
 }
 renderer.setAnimationLoop(frame);
-window.game = { post, player, world, scene, renderer, input, toggle, camera, U, get exposure() { return exposure; }, get frames() { return frames; }, get sharp() { return sharp; }, GROUND };
+window.game = { story, post, player, world, scene, renderer, input, toggle, camera, U, get exposure() { return exposure; }, get frames() { return frames; }, get sharp() { return sharp; }, GROUND };

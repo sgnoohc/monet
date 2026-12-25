@@ -1,7 +1,8 @@
 # Disaster Survival
 
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
-So far there is a house on its lot and a player: you can walk everywhere and open the doors. The story comes next.
+You start outside a house. Visit every room (halls and closets don't count) and a one-minute countdown to the hurricane begins.
+The storm itself, with its sky and sound, comes next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -30,7 +31,8 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/post.js` | Camera effects: glow, exposure, film look |
 | `src/player.js`, `src/input.js` | The player and camera; keyboard, mouse, gamepad, touch |
 | `src/physics.js` | Collisions, floor heights, ray casts (no three.js) |
-| `src/main.js` | Scene, exposure and game loop |
+| `src/story.js` | What happens when: rooms to visit, the countdown, the hurricane's arrival (no three.js) |
+| `src/main.js` | Scene, exposure, on-screen text and game loop |
 | `assets/` | Textures, sky photo and baked light, all made by the scripts in `tools/` |
 
 The plan was measured from a walkthrough video of a real one-story Florida house. The laundry, bedroom 4,
@@ -38,6 +40,7 @@ the garage interior and most of the half bath don't appear in it, so those are e
 
 ## After changing the house
 
+    node test/story.js             # the room list and countdown behave
     node test/walk.js              # every room is reachable; the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
