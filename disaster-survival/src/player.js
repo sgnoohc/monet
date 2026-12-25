@@ -1,61 +1,72 @@
-// The player: body, walk animation, movement and the first/third person camera.
-import { THREE } from './render.js';
+// The player: a sculpted, skinned body, walk animation, movement and the first/third person camera.
+import { THREE, A } from './render.js';
+import { toPlan } from './kit.js';
 
-const M = (color) => new THREE.MeshStandardMaterial({ color, roughness: .85 });
+// The body is one smooth surface: rounded bones blended together, then turned into triangles.
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const BONES = { hip: [0, .98, 0], chest: [0, 1.2, .01], head: [0, 1.52, 0], armL: [-.185, 1.425, .01], elbL: [-.225, 1.15, .015], armR: [.185, 1.425, .01], elbR: [.225, 1.15, .015], legL: [-.09, .93, 0], kneeL: [-.098, .5, -.005], legR: [.09, .93, 0], kneeR: [.098, .5, -.005] };
+const PARENT = { chest: 'hip', head: 'chest', armL: 'chest', elbL: 'armL', armR: 'chest', elbR: 'armR', legL: 'hip', kneeL: 'legL', legR: 'hip', kneeR: 'legR' };
+const side = s => { const n = s < 0 ? 'L' : 'R'; return [
+  ['arm' + n, 'shirt', [.16 * s, 1.425, .01], [.21 * s, 1.25, .015], .062, .052], ['arm' + n, 'skin', [.205 * s, 1.27, .015], [.226 * s, 1.15, .015], .043, .038], ['elb' + n, 'skin', [.226 * s, 1.15, .015], [.24 * s, .92, -.02], .039, .026], ['elb' + n, 'skin', [.241 * s, .9, -.025], [.243 * s, .82, -.04], .031, .026], ['elb' + n, 'skin', [.243 * s, .82, -.04], [.238 * s, .765, -.05], .022, .013], ['elb' + n, 'skin', [.228 * s, .885, -.05], [.222 * s, .83, -.075], .014, .011],
+  ['leg' + n, 'jeans', [.088 * s, .93, .005], [.098 * s, .52, -.008], .092, .062], ['knee' + n, 'jeans', [.098 * s, .52, -.008], [.1 * s, .12, .015], .062, .056], ['knee' + n, 'shoe', [.1 * s, .06, .035], [.108 * s, .045, -.13], .05, .042], ['knee' + n, 'shoe', [.1 * s, .1, .02], [.1 * s, .07, .0], .054, .05]]; };
+const CAPS = [['hip', 'jeans', [-.055, .97, .005], [.055, .97, .005], .118, .118], ['hip', 'shirt', [-.05, 1.05, .0], [.05, 1.05, .0], .112, .112], ['chest', 'shirt', [-.06, 1.2, .0], [.06, 1.2, .0], .112, .112], ['chest', 'shirt', [-.09, 1.34, .008], [.09, 1.34, .008], .107, .107], ['chest', 'shirt', [-.11, 1.43, .015], [.11, 1.43, .015], .058, .058], ['chest', 'shirt', [-.03, 1.468, .012], [.03, 1.468, .012], .052, .052], ['chest', 'skin', [0, 1.51, .006], [0, 1.56, .0], .049, .048],
+  ['head', 'skin', [0, 1.665, .0], [0, 1.63, -.012], .087, .078], ['head', 'skin', [0, 1.6, -.03], [0, 1.575, -.042], .062, .045], ['head', 'skin', [0, 1.645, -.09], [0, 1.618, -.108], .009, .014], ['head', 'hair', [0, 1.7, .018], [0, 1.66, .042], .088, .078], ['head', 'hair', [-.045, 1.728, -.03], [.045, 1.728, -.03], .052, .052], ['head', 'skin', [-.083, 1.64, .008], [-.085, 1.615, .006], .012, .009], ['head', 'skin', [.083, 1.64, .008], [.085, 1.615, .006], .012, .009], ...side(-1), ...side(1)];
+const TINT = { skin: [.42, .235, .15], shirt: [.055, .13, .16], jeans: [.066, .092, .152], shoe: [.09, .085, .08], hair: [.028, .017, .011] };
+function sculpt() {
+  const caps = CAPS.map(([b, m, a, c, r0, r1]) => ({ b, m, a, d: [c[0] - a[0], c[1] - a[1], c[2] - a[2]], r0, r1, l: (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2 + (c[2] - a[2]) ** 2 })), flat = p => p[1] > .9 && p[1] < 1.47 && Math.abs(p[0]) < .2;
+  const dist = (q, x, y, z) => { const px = x - q.a[0], py = y - q.a[1], pz = (z - q.a[2]) * (q.m === 'shirt' && (q.b === 'chest' || q.b === 'hip') ? 1.22 : q.b === 'hip' ? 1.12 : 1), t = Math.max(0, Math.min(1, (px * q.d[0] + py * q.d[1] + pz * q.d[2]) / q.l)); return Math.hypot(px - q.d[0] * t, py - q.d[1] * t, pz - q.d[2] * t) - q.r0 - (q.r1 - q.r0) * t; };
+  const noise = (x, y, z) => Math.sin(x * 61 + Math.sin(y * 37) * 1.7) * Math.sin(y * 47 + z * 53 + Math.sin(x * 29) * 2); const f = (x, y, z) => { let s = 0, best = 9, bm = null; for (const q of caps) { const d = dist(q, x, y, z); if (d > .09) continue; s += Math.exp(-d * 62); if (d < best) { best = d; bm = q; } } if (!bm) return .06; let d = -Math.log(s) / 62; if (bm.m === 'shirt' || bm.m === 'jeans') d += noise(x, y * .8, z) * (bm.m === 'jeans' ? .0022 + .003 * Math.exp(-((y - .5) ** 2) * 60) + .004 * Math.exp(-((y - .15) ** 2) * 160) : .003); return d; }; void flat;
+  // surface nets on a 1.2 cm grid
+  const s = .0125, x0 = -.32, y0 = -.01, z0 = -.21, nx = 52, ny = 146, nz = 32, F = new Float32Array(nx * ny * nz), I = (i, j, k) => (k * ny + j) * nx + i; for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[I(i, j, k)] = f(x0 + i * s, y0 + j * s, z0 + k * s);
+  const id = new Int32Array(nx * ny * nz).fill(-1), P = []; for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) { let n = 0, a = 0, b = 0, c = 0; const v = [0, 1, 2, 3, 4, 5, 6, 7].map(q => F[I(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]); if (v.every(q => q > 0) || v.every(q => q <= 0)) continue; for (let p = 0; p < 8; p++) for (const e of [1, 2, 4]) { const q = p | e; if (p === q || (v[p] > 0) === (v[q] > 0)) continue; const t = v[p] / (v[p] - v[q]); a += (p & 1) + ((q & 1) - (p & 1)) * t; b += (p >> 1 & 1) + ((q >> 1 & 1) - (p >> 1 & 1)) * t; c += (p >> 2) + ((q >> 2) - (p >> 2)) * t; n++; } id[I(i, j, k)] = P.length; P.push([x0 + (i + a / n) * s, y0 + (j + b / n) * s, z0 + (k + c / n) * s]); }
+  const ix = [], quad = (a, b, c, d, fl) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; fl ? ix.push(a, b, c, a, c, d) : ix.push(a, c, b, a, d, c); }; for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const v = F[I(i, j, k)] > 0; if (v !== F[I(i + 1, j, k)] > 0) quad(id[I(i, j - 1, k - 1)], id[I(i, j, k - 1)], id[I(i, j, k)], id[I(i, j - 1, k)], !v); if (v !== F[I(i, j + 1, k)] > 0) quad(id[I(i - 1, j, k - 1)], id[I(i - 1, j, k)], id[I(i, j, k)], id[I(i, j, k - 1)], !v); if (v !== F[I(i, j, k + 1)] > 0) quad(id[I(i - 1, j - 1, k)], id[I(i, j - 1, k)], id[I(i, j, k)], id[I(i - 1, j, k)], !v); }
+  const names = Object.keys(BONES), n = P.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), mk = new Float32Array(n), RGH = { skin: .52, shirt: .9, jeans: .85, shoe: .7, hair: .55 }, kind = new Float32Array(n);
+  P.forEach((p, i) => { const e = .004, g = [f(p[0] + e, p[1], p[2]) - f(p[0] - e, p[1], p[2]), f(p[0], p[1] + e, p[2]) - f(p[0], p[1] - e, p[2]), f(p[0], p[1], p[2] + e) - f(p[0], p[1], p[2] - e)], l = Math.hypot(...g) || 1; pos.set(p, i * 3); nor.set(g.map(v => v / l), i * 3); let best = 9, m = null; const w = {}; for (const q of caps) { const d = dist(q, ...p); if (d < best) { best = d; m = q; } w[q.b] = (w[q.b] || 0) + Math.exp(-Math.max(d, -.02) * 48); } const mix = {}; let ms = 0; for (const q of caps) { const f2 = Math.exp((best - dist(q, ...p)) * 420); if (f2 > .02) { mix[q.m] = Math.max(mix[q.m] || 0, f2); } } for (const v of Object.values(mix)) ms += v; let c = [0, 1, 2].map(e2 => Object.entries(mix).reduce((a, [n2, v]) => a + TINT[n2][e2] * v / ms, 0)); if (m.m === 'skin' && m.b === 'head' && p[2] < -.05) { for (const s2 of [-1, 1]) { const d = Math.hypot((p[0] - s2 * .031) * 1, (p[1] - 1.648) * 1.7); if (d < .014) c = d < .008 ? [.02, .015, .012] : [.55, .5, .46]; const b = Math.hypot((p[0] - s2 * .033) * .55, (p[1] - 1.672) * 2); if (b < .0125) c = TINT.hair; } if (Math.hypot(p[0] * .5, (p[1] - 1.587) * 2.2) < .013) c = [.36, .15, .11]; } if (m.m === 'shoe' && p[1] < .022) c = [.5, .48, .45]; col.set(c, i * 3); kind[i] = m.m === 'jeans' ? 1 : 0; mk[i] = RGH[m.m]; const th = Math.atan2(p[0] - (Math.abs(p[0]) > .05 && p[1] < .9 ? Math.sign(p[0]) * .095 : 0), p[2]); uv[i * 2] = th * .35; uv[i * 2 + 1] = p[1] * 2.2;
+    const top = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4), t = top.reduce((a, b) => a + b[1], 0); top.forEach(([b, v], q) => { si[i * 4 + q] = names.indexOf(b); sw[i * 4 + q] = v / t; }); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setAttribute('rk', new THREE.BufferAttribute(mk, 1)); g.setAttribute('denim', new THREE.BufferAttribute(kind, 1)); g.setIndex(ix); return g;
+}
+
 export class Player {
   constructor(scene, phys, start) {
-    this.phys = phys; this.pos = new THREE.Vector3(start.x, 0, start.z); this.pos.y = phys.floorAt(start.x, start.z);
-    this.yaw = start.yaw; this.pitch = -.08; this.face = start.yaw; this.vy = 0; this.speed = 0; this.phase = 0; this.grounded = true;
-    this.first = false; this.dist = 3.4; this.radius = .28; this.eye = this.pos.y + 1.62;
-    this.build(scene);
+    this.phys = phys; this.pos = V3(start.x, 0, start.z); this.pos.y = phys.floorAt(start.x, start.z);
+    this.yaw = start.yaw; this.pitch = -.06; this.face = start.yaw; this.vy = 0; this.speed = 0; this.phase = 0; this.grounded = true;
+    this.first = false; this.dist = 2.7; this.radius = .22; this.eye = this.pos.y + 1.6; this.build(scene);
   }
   build(scene) {
-    const g = this.body = new THREE.Group(); scene.add(g);
-    const skin = M('#c98f6b'), shirt = M('#d9762b'), jeans = M('#33435c'), shoe = M('#26262a'), hair = M('#2b1f18'), pack = M('#3c5a4a');
-    const cap = (r, l, m, p, x, y, z) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 12), m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
-    const ball = (r, m, p, x, y, z, s = [1, 1, 1]) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); o.position.set(x, y, z); o.scale.set(...s); o.castShadow = true; p.add(o); return o; };
-    cap(.165, .3, shirt, g, 0, 1.17, 0).scale.set(1.12, 1, .75); cap(.15, .06, jeans, g, 0, .93, 0).scale.set(1.12, 1, .8);
-    cap(.05, .06, skin, g, 0, 1.47, 0);
-    const head = this.head = new THREE.Group(); head.position.y = 1.62; g.add(head);
-    ball(.115, skin, head, 0, 0, 0, [.9, 1.12, 1]); ball(.122, hair, head, 0, .035, .022, [.95, 1.05, 1]); for (const x of [-.04, .04]) ball(.014, shoe, head, x, .0, -.112); ball(.02, skin, head, 0, -.03, -.115);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(.3, .4, .15), pack); b.position.set(0, 1.2, .19); b.castShadow = true; g.add(b);
-    const limb = (x, y, r, l, up, low, end) => { const a = new THREE.Group(); a.position.set(x, y, 0); g.add(a); cap(r, l, up, a, 0, -l / 2 - r * .4, 0); const k = new THREE.Group(); k.position.y = -l - r; a.add(k); cap(r * .86, l * .9, low, k, 0, -l / 2, 0); end(k, l); return [a, k]; };
-    const hand = (k, l) => ball(.05, skin, k, 0, -l - .07, 0), foot = (k, l) => { const f = new THREE.Mesh(new THREE.BoxGeometry(.1, .08, .26), shoe); f.position.set(0, -l - .055, -.05); f.castShadow = true; k.add(f); };
-    this.arms = [-.23, .23].map(x => limb(x, 1.4, .05, .22, shirt, skin, hand)); this.legs = [-.09, .09].map(x => limb(x, .9, .075, .33, jeans, jeans, foot));
+    this.six = { value: Array.from({ length: 6 }, () => V3(1, 1, 1)) }; const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: null }), T = A.tex;
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, { six: this.six, tD: { value: T.denim_c }, tJ: { value: T.jersey_n } }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rk, denim; varying float vR, vD; varying vec2 vC;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = rk; vD = denim; vC = uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR, vD; varying vec2 vC; uniform vec3 six[6]; uniform sampler2D tD, tJ;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vD > .01) diffuseColor.rgb *= mix(vec3(1.), texture2D(tD, vC * vec2(1.4, 1.)).rgb / vec3(.061, .084, .138), vD);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;')
+      .replace('#include <lights_fragment_maps>', `vec3 wn = normalize((vec4(geometryNormal, 0.) * viewMatrix).xyz), q = wn * wn; irradiance = q.x * (wn.x > 0. ? six[0] : six[1]) + q.z * (wn.z < 0. ? six[2] : six[3]) + q.y * (wn.y > 0. ? six[4] : six[5]);`); };
+    const names = Object.keys(BONES), bones = names.map(n => { const b = new THREE.Bone(); b.name = n; return b; }), B = this.b = Object.fromEntries(names.map((n, i) => [n, bones[i]])); names.forEach(n => { const p = BONES[n], q = BONES[PARENT[n]] || [0, 0, 0]; B[n].position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (PARENT[n]) B[PARENT[n]].add(B[n]); }); this.hipY = B.hip.position.y;
+    const g = this.body = new THREE.Group(), mesh = new THREE.SkinnedMesh(sculpt(), m); mesh.add(B.hip); g.add(mesh); scene.add(g); g.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.mesh = mesh;
   }
+  light(at, U) { const [x, y] = toPlan(this.pos.x, this.pos.z), [d, l] = at(x, y, 3.4 + (this.pos.y > .2 ? 1 : 0)); for (let i = 0; i < 6; i++) this.six.value[i].set(d[i * 3] * U.dayLevel.value + l[i * 3] * U.lampLevel.value, d[i * 3 + 1] * U.dayLevel.value + l[i * 3 + 1] * U.lampLevel.value, d[i * 3 + 2] * U.dayLevel.value + l[i * 3 + 2] * U.lampLevel.value); }
   update(dt, input) {
     this.yaw -= input.lookX; this.pitch = Math.max(-1.35, Math.min(1.3, this.pitch - input.lookY));
     let mx = input.moveX, mz = input.moveY; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-    const top = input.run ? 5 : 2.3, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const top = input.run ? 4.6 : 1.9, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const vx = (mx * c + mz * s) * top, vz = (-mx * s + mz * c) * top;
-    const k = 1 - Math.exp(-dt * 12); this.vx = (this.vx || 0) + (vx - (this.vx || 0)) * k; this.vz = (this.vz || 0) + (vz - (this.vz || 0)) * k;
-    if (input.jump && this.grounded) { this.vy = 4.2; this.grounded = false; }
-    const p = this.pos, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .1));
+    const k = 1 - Math.exp(-dt * 10); this.vx = (this.vx || 0) + (vx - (this.vx || 0)) * k; this.vz = (this.vz || 0) + (vz - (this.vz || 0)) * k;
+    if (input.jump && this.grounded) { this.vy = 4; this.grounded = false; }
+    const p = this.pos, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .08));
     for (let i = 0; i < n; i++) { p.x += this.vx * dt / n; p.z += this.vz * dt / n; this.phys.resolve(p, this.radius, p.y + .35, p.y + 1.78); }
     const f = this.phys.floorAt(p.x, p.z);
     if (this.grounded && p.y - f < .35) { p.y += (f - p.y) * (1 - Math.exp(-dt * 18)); this.vy = 0; }
     else { this.vy -= 12 * dt; p.y += this.vy * dt; this.grounded = false; if (p.y <= f) { p.y = f; this.vy = 0; this.grounded = true; } }
     this.speed = Math.hypot(p.x - x0, p.z - z0) / Math.max(dt, 1e-4);
-    // body turns towards where it walks
-    if (this.speed > .3) { const want = Math.atan2(-this.vx, -this.vz); let d = want - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += d * (1 - Math.exp(-dt * 10)); }
-    this.phase += this.speed * dt * (this.speed > 3 ? 2.6 : 3.6);
-    const a = Math.min(1, this.speed / 2) * (this.speed > 3 ? .85 : .5), w = Math.sin(this.phase);
-    this.legs.forEach(([h, q], i) => { const v = i ? w : -w; h.rotation.x = v * a; q.rotation.x = -Math.max(0, Math.cos(this.phase) * (i ? -1 : 1)) * a * 1.5; });
-    this.arms.forEach(([h, q], i) => { h.rotation.x = (i ? -w : w) * a * .8; h.rotation.z = i ? .1 : -.1; q.rotation.x = .15 + a * .7; });
-    if (!this.grounded) this.legs.forEach(([h, q], i) => { h.rotation.x = i ? .5 : -.1; q.rotation.x = -.6; });
-    this.body.position.copy(p); this.body.position.y += Math.abs(Math.cos(this.phase)) * .03 * a; this.body.rotation.y = this.face;
+    if (this.speed > .25) { const want = Math.atan2(-this.vx, -this.vz); let d = want - this.face; d = Math.atan2(Math.sin(d), Math.cos(d)); this.face += d * (1 - Math.exp(-dt * 9)); }
+    this.pose(dt);
+  }
+  pose(dt) {
+    const run = this.speed > 3, B = this.b, v = this.amp = (this.amp || 0) + (Math.min(1, this.speed / 1.7) - (this.amp || 0)) * (1 - Math.exp(-dt * 9)), T = this.time = (this.time || 0) + dt; this.phase += this.speed * dt * (run ? 2.75 : 4.1); const w = this.phase, st = (run ? .78 : .43) * v, br = Math.sin(T * 1.6) * .008;
+    for (const [q, ph] of [['L', 0], ['R', Math.PI]]) { const a = w + ph, sw = Math.sin(a), lift = Math.max(0, Math.cos(a)); B['leg' + q].rotation.x = sw * st + (run ? .16 * v : .04 * v); B['knee' + q].rotation.x = -(lift * lift * (run ? 1.5 : .95) + .1) * v - .02; const ar = Math.sin(a + Math.PI); B['arm' + q].rotation.x = ar * st * (run ? .85 : .7); B['arm' + q].rotation.z = (q === 'L' ? -1 : 1) * (.05 + .03 * v); B['elb' + q].rotation.x = .16 + (run ? 1.25 : .22) * v + Math.max(0, ar) * .22 * v; }
+    B.hip.rotation.y = Math.sin(w) * .09 * v; B.hip.rotation.z = Math.cos(w) * .022 * v; B.hip.position.y = this.hipY + (Math.abs(Math.cos(w)) - 1) * (run ? .05 : .022) * v; B.chest.rotation.set(-(run ? .16 : .03) * v + br, -Math.sin(w) * .15 * v, 0); B.head.rotation.set((run ? .12 : .02) * v + this.pitch * .35, Math.sin(w) * .07 * v + Math.max(-.7, Math.min(.7, Math.atan2(Math.sin(this.yaw - this.face), Math.cos(this.yaw - this.face)))) * .6, 0);
+    if (!this.grounded) { B.legL.rotation.x = -.1; B.legR.rotation.x = .55; B.kneeL.rotation.x = -.5; B.kneeR.rotation.x = -.8; } this.body.position.copy(this.pos); this.body.rotation.y = this.face;
   }
   aim(cam, dt) {
-    const p = this.pos, want = p.y + 1.62; this.eye += (want - this.eye) * (1 - Math.exp(-dt * 20));
-    const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
-    let d = 0;
-    if (!this.first) {
-      // stop the camera before it goes through a wall, the ceiling or the ground
-      const room = Math.max(0, this.phys.ray(p.x, this.eye, p.z, -dx, -dy, -dz, this.dist + .2) - .2);
-      const ground = -dy < -1e-3 ? (this.eye - p.y - .15) / dy : 99;
-      const max = Math.min(this.dist, room, ground); this.d = max < (this.d ?? 9) ? max : this.d + (max - this.d) * (1 - Math.exp(-dt * 5)); d = this.d;
-    }
-    this.body.visible = d > .7;
-    cam.position.set(p.x - dx * d, this.eye - dy * d + (this.first ? 0 : Math.min(.12, d * .05)), p.z - dz * d); cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    const p = this.pos, want = p.y + 1.6 + (this.first ? Math.abs(Math.cos(this.phase)) * .018 * (this.amp || 0) : 0); this.eye += (want - this.eye) * (1 - Math.exp(-dt * 20));
+    const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp; let d = 0, sx = 0, sz = 0;
+    if (!this.first) { // over the shoulder; stop the camera before it goes through a wall, the ceiling or the ground
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), sh = Math.max(0, this.phys.ray(p.x, this.eye, p.z, rx, 0, rz, .55) - .2); sx = rx * sh; sz = rz * sh; const room = Math.max(0, this.phys.ray(p.x + sx, this.eye, p.z + sz, -dx, -dy, -dz, this.dist + .2) - .2), ground = dy > 1e-3 ? (this.eye - p.y - .15) / dy : 99, max = Math.min(this.dist, room, ground); this.d = max < (this.d ?? 9) ? max : this.d + (max - this.d) * (1 - Math.exp(-dt * 4)); d = this.d; const f = Math.min(1, d / 1.2); sx *= f; sz *= f; }
+    this.body.visible = d > .55; cam.position.set(p.x + sx - dx * d, this.eye - dy * d, p.z + sz - dz * d); cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 }
