@@ -1,9 +1,9 @@
 # Disaster Survival
 
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
-You start outside a house. Visit every room (halls and closets don't count) and a one-minute countdown to the hurricane begins.
-In that minute you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
-back corner of the great room, and pack them. Getting away by car, and the storm's sky and sound, come next.
+You start outside a house. Visit every room (halls and closets don't count) and a countdown of a minute and a half to the hurricane begins.
+Meanwhile the clouds darken and wind into a spiral, the wind picks up and it starts to rain. In that time you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
+back corner of the great room, and pack them. Getting away by car, and the storm's sounds, come next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -28,7 +28,7 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/house.js` | Builds the house from the plan: walls, siding, stone, roof, doors, cabinets, fixtures, yard |
 | `src/kit.js` | Geometry tools; gives every surface its own patch in the light map. Also material colours |
 | `src/render.js` | three.js side: materials, baked light, room reflections, mirrors, sky, moving doors |
-| `src/nature.js` | Lawn, shrubs and trees |
+| `src/nature.js` | Lawn, shrubs and trees, and how they bend in the wind |
 | `src/post.js` | Camera effects: glow, exposure, film look |
 | `src/player.js`, `src/input.js` | The player and camera; keyboard, mouse, gamepad, touch |
 | `src/physics.js` | Collisions, floor heights, ray casts (no three.js) |
@@ -36,6 +36,7 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/packing.js` | The packing job: what there is to find and where, the suitcases, what is packed (no three.js). **Move things here.** |
 | `src/props.js` | Models of those things, drawn in code, and how they move and are lit |
 | `src/reach.js` | What the player can take or open from where they stand (no three.js) |
+| `src/storm.js` | The hurricane: turns one number from 0 to 1 into light, clouds, wind and rain |
 | `src/main.js` | Scene, exposure, on-screen text and game loop |
 | `assets/` | Textures, sky photo and baked light, all made by the scripts in `tools/` |
 
@@ -61,6 +62,7 @@ light does not match the house, this step was missed.
 - `?at=x,y,angle` starts the player somewhere else (plan feet, degrees), e.g. `?at=28,50,0`.
 - `?cam=x,y,height,yaw,pitch,fov` fixes the camera for screenshots, e.g. `?cam=30,-30,5.5,12,3`.
 - `?open` opens every door.
+- `?storm=0.5` fixes the storm at that strength, from 0 (fine day) to 1 (hurricane).
 
 `tools/textures.mjs` and `tools/sky.mjs` rebuild the textures and sky from the original scans, which are not in the repo.
 

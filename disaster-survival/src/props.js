@@ -66,13 +66,13 @@ class Prop {
     const key = JSON.stringify([o.col, o.r, o.m, o.map?.id, o.n?.id, o.ns, o.clear, o.soft]); if (this.mats.has(key)) return this.mats.get(key);
     const m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...(o.col || [1, 1, 1])), roughness: o.r ?? .8, metalness: o.m || 0, map: o.map || null, normalMap: o.n || null, side: THREE.DoubleSide, envMap: A.outEnv }); if (o.n) m.normalScale.set(o.ns ?? 1, o.ns ?? 1);
     if (o.clear) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }); m.defines = { ...m.defines, ...(o.clear ? { CLEAR: 1 } : {}), ...(o.soft ? { SOFT: 1 } : {}) };
-    m.onBeforeCompile = s => { s.uniforms.six = this.six; s.uniforms.glow = this.glow; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 six[6]; uniform float glow;')
+    m.onBeforeCompile = s => { s.uniforms.six = this.six; s.uniforms.glow = this.glow; s.uniforms.envLevel = U.envLevel; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 six[6]; uniform float glow, envLevel;')
       .replace('#include <lights_fragment_maps>', `vec3 wn = normalize((vec4(geometryNormal, 0.) * viewMatrix).xyz), q = wn * wn, all = (six[0] + six[1] + six[2] + six[3] + six[4] + six[5]) / 6.;
         irradiance = q.x * (wn.x > 0. ? six[0] : six[1]) + q.z * (wn.z < 0. ? six[2] : six[3]) + q.y * (wn.y > 0. ? six[4] : six[5]);
         #ifdef SOFT
           irradiance = mix(irradiance, all, .55);
         #endif
-        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);`)
+        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * envLevel;`)
       .replace('#include <opaque_fragment>', `float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.);
         #ifdef CLEAR
           diffuseColor.a = clamp(.16 + .7 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 3.), 0., 1.); outgoingLight = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse) * diffuseColor.a + reflectedLight.indirectSpecular + min(reflectedLight.directSpecular, vec3(6.));

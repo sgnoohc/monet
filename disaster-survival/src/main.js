@@ -9,6 +9,7 @@ import { Story, ROOMS } from './story.js';
 import { Packing, ITEMS, KINDS, PLACE } from './packing.js';
 import { Props } from './props.js';
 import { nearestDoor } from './reach.js';
+import { Storm } from './storm.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -25,7 +26,8 @@ const mid = toWorld(19.5, 30); sun.target.position.set(...mid); sun.position.set
 
 const at = (query.get('at') || '23.8,-24.5').split(',').map(Number), [sx, , sz] = toWorld(at[0], at[1]), player = new Player(scene, world.phys, { x: sx, z: sz, yaw: (at[2] ?? 4) * Math.PI / 180 }), input = new Input(canvas), glass = new Mirrors(mirrors, scene);
 if (query.has('open')) world.doors.forEach(d => { d.open = true; d.t = 1; d.solid.on = false; if (d.leaf) d.leaf.on = true; poseDoor(d); });
-player.body.visible = false; captureRooms(renderer, scene, [nature.near]); const packing = new Packing(), props = new Props(scene, world.phys); bar.style.width = '100%';
+player.body.visible = false; captureRooms(renderer, scene, [nature.near]); const packing = new Packing(), props = new Props(scene, world.phys), weather = new Storm(scene, renderer, [nature.near, sky, ...nature.plants], sun, low); bar.style.width = '100%';
+const force = query.has('storm') ? +query.get('storm') : null; // ?storm=0..1 fixes the weather
 const cam = query.get('cam')?.split(',').map(Number); // ?cam=x,y,h,yaw,pitch,fov in plan feet and degrees, for screenshots
 if (cam) document.body.classList.add('playing', 'shot');
 
@@ -65,7 +67,7 @@ function expose(dt) { // also shifts white balance part of the way, so warm lamp
   camera.getWorldDirection(dir); let s = 0; const h = (camera.position.y - .1) / FT, flat = Math.hypot(dir.x, dir.z) || 1, c = camera.position, open = Math.max(0, world.phys.ray(c.x, c.y, c.z, dir.x / flat, 0, dir.z / flat, 3, true) - .2) / flat; seen.set(0, 0, 0);
   for (let r of [0, 1.2, 2.6]) { r = Math.min(r, open); // walls block the view, windows do not
     const [x, y] = toPlan(camera.position.x + dir.x * r, camera.position.z + dir.z * r), [d, l] = lightAt(x, y, h); one.set(.004, .004, .004); const D = U.dayLevel.value / 6, L = U.lampLevel.value / 6; for (let i = 0; i < 18; i += 3) one.set(one.x + d[i] * D + l[i] * L, one.y + d[i + 1] * D + l[i + 1] * L, one.z + d[i + 2] * D + l[i + 2] * L); if (zoneAt(x, y, h) === 'out') one.addScalar(1.4 * U.sunLevel.value); const m = (one.x + one.y + one.z) / 3; s += Math.log(m); seen.addScaledVector(one, 1 / m / 3); }
-  const E = Math.exp(s / 3), want = Math.min(80, 2.9 / E ** .9), k = 1 - Math.exp(-dt * 2.2), wb = v => Math.max(.7, Math.min(1.5, v)) ** -.42; exposure = exposure ? exposure * Math.exp(Math.log(want / exposure) * k) : want; one.set(wb(seen.x), wb(seen.y), wb(seen.z)); one.multiplyScalar(3 / (one.x + one.y + one.z)); white.lerp(one, k);
+  const E = Math.exp(s / 3), want = Math.min(80, 2.9 / E ** .9) * weather.dim(zoneAt(...toPlan(c.x, c.z), h) !== 'out'), k = 1 - Math.exp(-dt * 2.2), wb = v => Math.max(.7, Math.min(1.5, v)) ** -.42; exposure = exposure ? exposure * Math.exp(Math.log(want / exposure) * k) : want; one.set(wb(seen.x), wb(seen.y), wb(seen.z)); one.multiplyScalar(3 / (one.x + one.y + one.z)); white.lerp(one, k);
 }
 
 // Draws fewer pixels when the graphics chip cannot keep up (under about 45 frames a second for two seconds).
@@ -82,7 +84,7 @@ function frame() {
   for (const d of world.doors) { const g = d.open ? 1 : 0; if (d.t !== g) { const s = dt / (d.type === 'garage' ? 2.6 : .55); d.t = g > d.t ? Math.min(g, d.t + s) : Math.max(g, d.t - s); poseDoor(d); d.solid.on = d.t < .6; if (d.leaf && d.t === 1) d.leaf.on = true; moving = 2; } }
   fans.forEach(f => { if (f) f.rotation.y += dt * 3.4; }); U.time.value += dt;
   if (cam) { const [x, y, z] = toWorld(...cam); camera.position.set(x, y, z); camera.rotation.set((cam[4] || 0) * Math.PI / 180, (cam[3] || 0) * Math.PI / 180, 0, 'YXZ'); player.body.visible = query.has('body'); }
-  camera.updateMatrixWorld(); sky.position.copy(camera.position); nature.update(camera);
+  camera.updateMatrixWorld(); weather.update(cam ? 9 : dt, force ?? story.storm, camera, innerHeight * renderer.getPixelRatio()); sky.position.copy(camera.position); nature.update(camera);
   if (player.pos.distanceToSquared(last) > 1e-7 || player.speed > .05) { last.copy(player.pos); moving = 2; }
   if (moving > 0) { renderer.shadowMap.needsUpdate = true; moving--; }
   player.light(lightAt, U); expose(cam ? 9 : dt);
@@ -92,4 +94,4 @@ function frame() {
   if (++frames === 3) document.body.classList.add('ready');
 }
 renderer.setAnimationLoop(frame);
-window.game = { story, packing, props, post, player, world, scene, renderer, input, toggle, camera, U, get exposure() { return exposure; }, get frames() { return frames; }, get sharp() { return sharp; }, GROUND };
+window.game = { story, weather, packing, props, post, player, world, scene, renderer, input, toggle, camera, U, get exposure() { return exposure; }, get frames() { return frames; }, get sharp() { return sharp; }, GROUND };

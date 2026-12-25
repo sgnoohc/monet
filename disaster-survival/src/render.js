@@ -35,41 +35,87 @@ export function lightAt(x, y, h) {
 }
 
 // ---------- materials ----------
-export const U = { tDay: { value: null }, tLamp: { value: null }, tSky: { value: null }, dayLevel: { value: 1 }, lampLevel: { value: .04 }, sunLevel: { value: 1 }, time: { value: 0 }, wind: { value: .35 } };
+export const U = { tDay: { value: null }, tLamp: { value: null }, tSky: { value: null }, dayLevel: { value: 1 }, lampLevel: { value: .04 }, sunLevel: { value: 1 }, time: { value: 0 }, wind: { value: .35 },
+  // set by storm.js: how far the storm is, cloud spiral, wind strength and its own clock, rain, wet ground, mist, room reflections
+  tCloud: { value: null }, storm: { value: 0 }, twist: { value: 0 }, spin: { value: 0 }, gale: { value: 0 }, blow: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, haze: { value: 0 }, hazeCol: { value: new THREE.Color(0, 0, 0) }, envLevel: { value: 1 } };
 const LOOK = {
   paint: { n: 'plaster', ns: .22, r: .82 }, ceiling: { n: 'plaster', ns: .5, r: .95 }, trim: { r: .42 }, extrim: { r: .6 }, siding: { n: 'plaster', ns: .12, r: .72 }, shingle: { c: 'shingle', n: 'shingle', ns: 1, r: .94 }, plank: { c: 'plank', n: 'plank', ns: .9, rm: 'plank', r: 1 },
-  tile: { c: 'marble', n: 'marble', ns: .5, r: .22 }, marble: { c: 'marble', n: 'marble', ns: .5, r: .16 }, hex: { c: 'hex', n: 'hex', ns: .6, r: .2 }, mosaic: { c: 'mosaic', n: 'mosaic', ns: .8, r: .25 }, stone: { c: 'rock', n: 'rock', ns: 1.1, r: .85, tint: [.21, .205, .21] }, concrete: { c: 'concrete', n: 'concrete', ns: .7, r: .9 }, garagefloor: { c: 'concrete', n: 'concrete', ns: .5, r: .62, tint: [.72, .72, .73] }, asphalt: { c: 'asphalt', n: 'asphalt', ns: 1, r: .92, far: 1 },
+  tile: { c: 'marble', n: 'marble', ns: .5, r: .22 }, marble: { c: 'marble', n: 'marble', ns: .5, r: .16 }, hex: { c: 'hex', n: 'hex', ns: .6, r: .2 }, mosaic: { c: 'mosaic', n: 'mosaic', ns: .8, r: .25 }, stone: { c: 'rock', n: 'rock', ns: 1.1, r: .85, tint: [.21, .205, .21] }, concrete: { c: 'concrete', n: 'concrete', ns: .7, r: .9, wet: 1 }, garagefloor: { c: 'concrete', n: 'concrete', ns: .5, r: .62, tint: [.72, .72, .73] }, asphalt: { c: 'asphalt', n: 'asphalt', ns: 1, r: .92, far: 1, wet: 1 },
   grass: { c: 'grass', n: 'grass', ns: .8, r: .95, far: 1 }, mulch: { c: 'mulch', n: 'mulch', ns: 1.2, r: .95 }, fence: { c: 'fence', n: 'fence', ns: .8, r: .85 }, cabinet: { r: .36 }, quartz: { r: .14 }, porcelain: { r: .08 }, steel: { r: .3, m: 1, col: [.42, .42, .43] }, chrome: { r: .1, m: 1, col: [.75, .75, .76] }, metal: { r: .5, m: .3 }, black: { r: .38 }, blackgloss: { r: .06 }, bronze: { r: .35, m: .6, col: [.05, .04, .035] }, walnut: { r: .5 }, frontdoor: { r: .32 }, garagedoor: { n: 'plaster', ns: .15, r: .5 }, vinyl: { r: .35 }, mirror: { r: .02, m: 1, col: [.88, .9, .9] }, wire: { r: .4 }, grille: { r: .5 },
   lampglass: { r: .4, e: 1 }, filament: { r: .5, e: 1 }, darkglass: { r: .04 }, glass: { glass: 1, r: .02 }, clearglass: { glass: 2, r: .03 }, screen: { screen: 1, r: .9 },
 };
 const VERT = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvl; centroid varying vec2 vL; varying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvL = uvl; vW = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
-export const SKYFN = `uniform sampler2D tSky; vec3 skyAt(vec3 d){ vec2 u = vec2(atan(d.z, d.x) * .15915494 + .5, 1. - (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / .75); vec3 c = texture2D(tSky, vec2(u.x, max(u.y, .002))).rgb; c *= c; c = min(c / max(1. - c, .012), 40.); float g = smoothstep(.0, -.03, d.y); return c * mix(vec3(1.), vec3(.9, 1.12, .72), g); }`;
+// The sky photo. As the storm grows its clouds wind up around a point behind the house, darker clouds
+// fill the gaps and follow the same spiral, and the trees on the horizon sink into the mist.
+export const SKYFN = `uniform sampler2D tSky, tCloud; uniform float storm, twist, spin, time, dayLevel; uniform vec3 hazeCol;
+const vec2 EYE = vec2(.12, -.83);
+vec3 photo(vec3 d){ vec2 u = vec2(atan(d.z, d.x) * .15915494 + .5, 1. - (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / .75); vec3 c = texture2D(tSky, vec2(u.x, max(u.y, .002))).rgb; c *= c; c = min(c / max(1. - c, .012), 40.); float g = smoothstep(.0, -.03, d.y); return c * mix(vec3(1.), vec3(.9, 1.12, .72), g); }
+mat2 wind(float r, float a){ a += twist * log(2.7 / (r + .13)); float s = sin(a), c = cos(a); return mat2(c, s, -s, c); }
+float cloud(vec2 p){ float r = length(p); vec2 q = wind(r, spin) * p; float n = texture2D(tCloud, q * .3).r * .56 + texture2D(tCloud, q * .87 + .31).r * .3 + texture2D(tCloud, q * 2.7 + .7).g * .14; return n + .17 * smoothstep(.1, .8, storm) * (q.x * q.x - q.y * q.y) / (r * r + .03); }
+vec3 skyAt(vec3 d){
+  if (storm < .001) return photo(d);
+  vec3 c = photo(d + vec3(sin(time * 2.1 + d.x * 60.), 0., sin(time * 1.7 + d.z * 60.)) * .0016 * storm * smoothstep(.02, .12, d.y)); float l = dot(c, vec3(.3, .59, .11));
+  vec3 land = mix(c, vec3(l) * vec3(.94, 1., .98), storm * .6) * dayLevel; land = mix(land, hazeCol, storm * .5 * smoothstep(-.25, .0, d.y)); if (d.y < -.005) return land;
+  float sky = max(max(smoothstep(.98, 1.2, c.b / max(c.g, .001)), smoothstep(.24, .4, l)) * smoothstep(.05, .12, d.y), smoothstep(.36, .4, d.y)), h = max(d.y, 0.) + .4; vec2 p = d.xz / h - EYE; float r = length(p);
+  { vec2 q = EYE + wind(r * 1., 0.) * p; float m = dot(q, q), y = (-.8 * m + sqrt(max(0., .64 * m * m - 4. * (1. + m) * (.16 * m - 1.)))) / (2. * (1. + m)); y = .43 + abs(y - .43); vec2 f = normalize(q) * sqrt(1. - y * y); vec3 e = vec3(f.x, y, f.y); c = mix(c, min(photo(e), vec3(mix(40., 1.4, smoothstep(.0, .15, storm)))), smoothstep(.24, .46, d.y) * smoothstep(.0, .06, storm)); }
+  float e = mix(1.02, -.4, smoothstep(.02, .66, storm)), n = cloud(p), n2 = cloud(p + vec2(.045, .05)), thick = smoothstep(e, e + .75, n);
+  vec3 dark = mix(vec3(1.02, 1.05, 1.08), vec3(.2, .235, .25), max(thick, .88 * storm)) * clamp(1. + (n - n2) * 2.2, .5, 1.6);
+  dark *= 1. - .4 * storm * exp(-pow((r - .31) / .13, 2.)); dark = mix(dark, vec3(.6, .68, .71), smoothstep(.2, .07, r + (n - .5) * .1) * smoothstep(.62, .97, storm));
+  c = mix(c * mix(1., .5, storm), dark, smoothstep(e, e + .2, n)) * mix(1., .15, smoothstep(0., .95, storm));
+  float low = smoothstep(.34, .0, d.y) * smoothstep(.15, .9, storm); c = mix(c, hazeCol * (.75 + .5 * texture2D(tCloud, vec2((d.x + d.z) * .9, d.y * .22 + time * .012)).r), low * .8);
+  return mix(land, c, sky);
+}`;
 export function patch(m, o = {}) { // baked light instead of ambient, room-shaped reflections
   m.userData.u = { boxA: { value: new THREE.Vector3() }, boxB: { value: new THREE.Vector3() }, boxC: { value: new THREE.Vector3() }, boxOn: { value: 0 } };
-  m.defines = { ...m.defines }; if (o.far) m.defines.FARGROUND = 1; if (o.glass) m.defines.GLASS = o.glass; if (o.e) m.defines.LAMPGLOW = 1;
+  m.defines = { ...m.defines }; if (o.far) m.defines.FARGROUND = 1; if (o.glass) m.defines.GLASS = o.glass; if (o.e) m.defines.LAMPGLOW = 1; if (o.wet) m.defines.WET = 1;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, m.userData.u, U); VERT(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    centroid varying vec2 vL; varying vec3 vW; uniform sampler2D tDay, tLamp; uniform float dayLevel, lampLevel; uniform vec3 boxA, boxB, boxC; uniform float boxOn; ${SKYFN}`)
+    centroid varying vec2 vL; varying vec3 vW; uniform sampler2D tDay, tLamp; uniform float lampLevel, rain, wet, haze, envLevel; uniform vec3 boxA, boxB, boxC; uniform float boxOn; ${SKYFN}
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
     .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );', `if (boxOn > .5) { vec3 q = max((boxB - vW) / reflectVec, (boxA - vW) / reflectVec); reflectVec = vW + reflectVec * min(min(q.x, q.y), q.z) - boxC; }
       vec4 envMapColor = textureCubeUV( envMap, reflectVec, roughness );`))
     .replace('#include <map_fragment>', `#include <map_fragment>
       #if defined(FARGROUND) && defined(USE_MAP)
         { float a = texture2D(map, vMapUv * .083).g, b = texture2D(map, vMapUv * .019 + .37).g, c = textureLod(map, vMapUv, 9.).g; diffuseColor.rgb *= clamp(.45 + .3 * a / c + .25 * b / c, .65, 1.4) * vec3(.94 + .12 * b / c, 1., .97); }
       #endif`)
-    .replace('#include <lights_fragment_maps>', `vec3 bDay = texture2D(tDay, vL).rgb * dayLevel, bLamp = texture2D(tLamp, vL).rgb * lampLevel; vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz;
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      #ifdef WET // rain darkens paving and leaves puddles that mirror the sky
+        float soak = boxOn > .5 ? 0. : wet * smoothstep(.6, .9, dot(normalize(vNormal), (viewMatrix * vec4(0., 1., 0., 0.)).xyz)), pool = smoothstep(.5, .68, texture2D(tCloud, vW.xz * .13).r); diffuseColor.rgb *= mix(1., .6, boxOn > .5 ? 0. : wet); roughnessFactor = mix(roughnessFactor, mix(.36, .05, pool), soak);
+      #endif`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef WET
+        if (soak > .01) { vec2 o = vec2(0.); for (int i = 0; i < 2; i++) { vec2 g = vW.xz * (5. + 3. * float(i)) + float(i) * 3.7, id = floor(g); float s = hash(id), k = time * 1.5 + s * 9., t = fract(k); vec2 f = fract(g) - .3 - .4 * vec2(hash(id + floor(k)), hash(id + floor(k) + 5.)); float l = length(f); o += f / max(l, .01) * sin((l - t * .5) * 45.) * smoothstep(.09, .0, abs(l - t * .5)) * (1. - t); }
+          normal = normalize(mix(normal, nonPerturbedNormal, soak * (.3 + .7 * pool)) + (viewMatrix * vec4(o.x, 0., o.y, 0.)).xyz * .22 * rain * soak * (.3 + pool)); }
+      #endif`)
+    .replace('#include <lights_fragment_maps>', `vec3 bDay = texture2D(tDay, vL).rgb * dayLevel, bLamp = texture2D(tLamp, vL).rgb * lampLevel; vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; bDay = mix(bDay, dot(bDay, vec3(.3, .5, .2)) * vec3(.95, 1., 1.03), storm * .7);
       irradiance = (bDay + bLamp) * max(.3, 1. + (boxOn > .5 ? .35 : .9) * dot(geometryNormal - nonPerturbedNormal, up));
       #ifdef USE_ENVMAP
       float occ = boxOn > .5 ? 1. : clamp(dot(bDay, vec3(.33)) * .9, .03, 1.);
-      radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * occ;
+      vec3 shine = getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * occ; radiance += boxOn > .5 ? shine * envLevel : mix(shine, vec3(dot(shine, vec3(.333))), storm);
       #endif`)
     .replace('#include <opaque_fragment>', `
       #ifdef GLASS
         float fr = .04 + .96 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 5.); outgoingLight = reflectedLight.indirectSpecular + min(reflectedLight.directSpecular, vec3(8.)); outgoingLight *= GLASS > 1 ? 1. : 2.; diffuseColor.a = clamp(fr + (GLASS > 1 ? .03 : .22), 0., 1.);
+        #if GLASS == 1
+          if (!gl_FrontFacing) { outgoingLight = vec3(0.); diffuseColor.a = 0.; } // from indoors only the rain on it shows
+        #endif
+        #if GLASS == 1 // rain on the windows: beads, and drops running down
+          if (rain > .01) { float wetness = rain * (abs(vW.x - ${((P.porch.x0 + P.porch.x1) / 2 - 20) * FT}) < ${(P.porch.x1 - P.porch.x0) / 2 * FT} && vW.z < ${(-P.D + 2) * FT} ? .2 : 1.); vec2 g = vec2(vW.x + vW.z, vW.y), c = g * 60., id = floor(c); float a = hash(id), b = hash(id + 7.7), z = .42 * b * smoothstep(1., .55, fract(a * 7. + time * .1)), m = step(1. - .42 * wetness, a) * smoothstep(z, z * .4, length(fract(c) - .5 - (vec2(b, a) - .5) * .3)) * smoothstep(.55, .15, fwidth(c.y)), shade = mix(.3, 2.2, smoothstep(.75, .25, fract(c.y)));
+            float x = g.x * 24., i = floor(x), s = hash(vec2(i, 3.)), y = fract(g.y * .5 + time * (.08 + .3 * s) + s * 9.); float side = (fract(x) - .5 - .2 * sin(g.y * 19. + s * 40.)) / .16, run = step(1. - .55 * wetness, hash(vec2(i, 9.))) * smoothstep(1., .3, abs(side)) * (.45 * exp(-y * 5.) + smoothstep(.03, .0, abs(y - .015))); shade = mix(shade, 1.1 + .9 * side, step(m, run)); m = max(m, run);
+            m = min(m, 1.) * .75; outgoingLight = outgoingLight * (1. - m) + hazeCol * m * max(shade, .2); diffuseColor.a = mix(diffuseColor.a, .9, m); }
+        #endif
       #endif
       #ifdef LAMPGLOW
         outgoingLight += diffuseColor.rgb * LAMPE * lampLevel;
       #endif
       #ifdef FARGROUND
         { vec3 q = vW - vec3(0., 1.55, 0.); float f = smoothstep(17., 60., length(q.xz)); if (f > 0.) outgoingLight = mix(outgoingLight, skyAt(normalize(q)), f); }
+      #endif
+      #ifdef WET
+        if (soak > .01) { vec3 eye = normalize(vViewPosition), bounce = normalize((vec4(reflect(-eye, normal), 0.) * viewMatrix).xyz); bounce.y = abs(bounce.y);
+          float f = .03 + .97 * pow(1. - max(0., dot(eye, normal)), 5.), open = clamp(dot(texture2D(tDay, vL).rgb, vec3(.33)) * 1.3 - .15, 0., 1.); outgoingLight += skyAt(bounce) * f * soak * open * mix(.35, 1., pool); }
+      #endif
+      #ifndef GLASS
+        if (haze > 0. && boxOn < .5) outgoingLight = mix(outgoingLight, hazeCol, 1. - exp(-max(0., length(vViewPosition) - 2.) * haze));
       #endif
       #include <opaque_fragment>`); };
   m.customProgramCacheKey = () => 'baked' + JSON.stringify(m.defines); return m;
@@ -78,7 +124,7 @@ function make(name) {
   const l = LOOK[name], a = MAT[name][2] || [0, 0, 0], T = A.tex, m = new THREE.MeshStandardMaterial({ roughness: l.r, metalness: l.m || 0, vertexColors: true });
   if (l.c) { m.map = T[l.c + '_c']; m.color.setRGB(...(l.tint || [1, 1, 1])); } else m.color.setRGB(...(l.col || a)); if (l.n) { m.normalMap = T[l.n + '_n']; m.normalScale.set(l.ns, l.ns); } if (l.rm) m.roughnessMap = T[l.rm + '_r'];
   m.shadowSide = THREE.DoubleSide; m.color.colorSpace = '';
-  if (l.glass) { Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: l.glass > 1 ? THREE.DoubleSide : THREE.FrontSide }); m.color.setRGB(0, 0, 0); }
+  if (l.glass) { Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, forceSinglePass: true }); m.color.setRGB(0, 0, 0); }
   if (l.screen) { Object.assign(m, { transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide }); m.color.setRGB(.03, .032, .035); }
   if (l.e) { m.defines = { LAMPE: name === 'filament' ? 'vec3(170., 100., 48.)' : 'vec3(38., 28., 18.)' }; } return patch(m, l);
 }
@@ -128,5 +174,5 @@ export class Mirrors {
     m.visible = false; hide.visible = false; const was = renderer.getRenderTarget(), au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, c); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = au; m.visible = hide.visible = true; m.material = pick.live; }
 }
 
-export function makeSky(scene) { const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { tSky: U.tSky }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; ${SKYFN} void main(){ gl_FragColor = vec4(skyAt(normalize(d)), 1.); }`, toneMapped: false }); const s = new THREE.Mesh(new THREE.SphereGeometry(300, 64, 40), m); s.renderOrder = -10; s.frustumCulled = false; scene.add(s); return s; }
+export function makeSky(scene) { const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: U, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; ${SKYFN} void main(){ gl_FragColor = vec4(skyAt(normalize(d)), 1.); }`, toneMapped: false }); const s = new THREE.Mesh(new THREE.SphereGeometry(300, 64, 40), m); s.renderOrder = -10; s.frustumCulled = false; scene.add(s); return s; }
 void ATLAS;
