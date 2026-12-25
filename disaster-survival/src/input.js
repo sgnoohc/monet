@@ -21,7 +21,7 @@ export class Input {
     const g = [...(navigator.getGamepads?.() || [])].find(p => p?.connected && p.mapping === 'standard');
     if (g) { const z = v => Math.abs(v) < .15 ? 0 : (v - Math.sign(v) * .15) / .85, [lx, ly, rx, ry] = g.axes.map(z);
       if (lx || ly) { o.moveX = lx; o.moveY = ly; this.device = 'gamepad'; } o.lookX += rx * Math.abs(rx) * 3.2 * dt; o.lookY += ry * Math.abs(ry) * 2.2 * dt;
-      const b = i => g.buttons[i]?.pressed; if (b(10) || b(7)) o.run = true;
+      const b = i => g.buttons[i]?.pressed; if (b(10) || b(7)) o.run = true; if (b(12) || b(13)) { o.moveY = b(12) ? -1 : 1; this.device = 'gamepad'; }
       for (const [i, a] of [[0, 'jump'], [2, 'use'], [3, 'view'], [9, 'start']]) { if (b(i) && !this.pad[i]) { this.press(a); this.device = 'gamepad'; } this.pad[i] = b(i); } }
     Object.assign(o, this.tap); this.tap = {}; return o;
   }

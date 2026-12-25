@@ -26,8 +26,8 @@ export const LUGGAGE = [
 ];
 // Makes the player walk around the suitcases and larger bags instead of through them.
 export function block(phys) {
-  const add = (o, hx, hy, h) => { const [x, , z] = toWorld(...o.at); phys.addBox(x, z, hx * FT, hy * FT, o.turn * Math.PI / 180, 0, h * FT); };
-  for (const s of SUITCASES) add(s, 1.2, .85, 1.5); for (const l of LUGGAGE) if (l.solid) add(l, ...l.solid);
+  const add = (o, hx, hy, h) => { const [x, , z] = toWorld(...o.at); return phys.addBox(x, z, hx * FT, hy * FT, o.turn * Math.PI / 180, 0, h * FT); };
+  for (const l of LUGGAGE) if (l.solid) add(l, ...l.solid); return SUITCASES.map(s => add(s, 1.2, .85, 1.5)); // the suitcases move later on
 }
 
 const REACH = 1.5, PACK = 1.9; // metres

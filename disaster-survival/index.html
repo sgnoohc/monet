@@ -18,6 +18,9 @@
   #storm { left: 50%; top: 14px; transform: translateX(-50%); text-align: center; background: #10191fcc; padding: 6px 20px 8px; border-radius: 6px; white-space: nowrap; } #storm[hidden] { display: none; }
   #storm b { display: block; font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; } #storm b:empty { display: none; } #storm.soon { background: #a3231bdd; }
   @media (max-width: 620px) { #storm { top: 48px; } }
+  #choose { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(390px, 88vw); background: #10191fe6; padding: 18px 20px 14px; border-radius: 8px; pointer-events: auto; } #choose[hidden] { display: none; } #choose b { display: block; font-size: 19px; margin-bottom: 12px; }
+  #choose button { display: block; width: 100%; margin: 0 0 8px; padding: 11px 16px; text-align: left; font-size: 18px; background: #ffffff14; color: #fff; touch-action: none; } #choose .on { background: #f2b632; color: #1b1405; } #choose p { margin: 10px 0 0; font-size: 14px; color: #c9d4da; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; display: grid; place-items: center; font-size: 22px; color: #dbe5ea; }
   #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); background: #10191fcc; padding: 6px 14px; border-radius: 6px; white-space: nowrap; }
   #prompt:empty { display: none; }
   #menu { position: fixed; inset: 0; display: flex; align-items: flex-end; padding: clamp(20px, 5vw, 64px); background: linear-gradient(75deg, #0d171eeb 0%, #0d171ea8 38%, transparent 70%); }
@@ -43,9 +46,11 @@
 <div class="hud" id="goal"><b></b><div id="list" hidden></div><p></p></div>
 <div class="hud" id="storm" role="timer" hidden><span></span><b></b></div>
 <div class="hud" id="prompt"></div>
+<div class="hud" id="choose" role="dialog" aria-label="Where to drive" hidden><b>Where do you want to drive?</b><div></div><p></p></div>
+<div id="fade"></div>
 <main id="menu"><div>
   <h1>Hurricane Survival</h1>
-  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases before the hurricane arrives.</p>
+  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases, follow the green trail to the car and drive away before the hurricane arrives.</p>
   <dl>
     <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
     <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>

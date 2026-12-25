@@ -10,7 +10,7 @@ let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return see
 
 // ---------- shapes (metres, standing on y = 0) ----------
 // Box with rounded edges. uv: each face 0..1, or real size times `k`, or a rectangle per face from `atlas` (+x -x +y -y +z -z).
-function rbox(w, h, d, r, { s = 3, k = 0, atlas, mid = 1 } = {}) {
+export function rbox(w, h, d, r, { s = 3, k = 0, atlas, mid = 1 } = {}) {
   const N = 2 * s + mid, g = new THREE.BoxGeometry(2, 2, 2, N, N, N), P = g.attributes.position, Q = g.attributes.normal, T = g.attributes.uv, H = [w / 2, h / 2, d / 2];
   const line = (t, a) => { const i = Math.round((t + 1) / 2 * N), e = q => a - r + r * Math.tan(q / s * PI / 4); return i < s ? -e(s - i) : i > N - s ? e(i - N + s) : (a - r) * ((i - s) / mid * 2 - 1); };
   for (let i = 0; i < P.count; i++) {
@@ -23,8 +23,8 @@ function rbox(w, h, d, r, { s = 3, k = 0, atlas, mid = 1 } = {}) {
 function bend(g, fn) { const P = g.attributes.position; if (fn) for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), d = fn(x, y, z); P.setXYZ(i, x + d[0], y + d[1], z + d[2]); }
   g.computeVertexNormals(); const N = g.attributes.normal, m = new Map(), id = i => `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; for (let i = 0; i < P.count; i++) { const k = id(i), v = m.get(k) || m.set(k, new THREE.Vector3()).get(k); v.x += N.getX(i); v.y += N.getY(i); v.z += N.getZ(i); } for (const v of m.values()) v.normalize(); for (let i = 0; i < P.count; i++) { const v = m.get(id(i)); N.setXYZ(i, v.x, v.y, v.z); } return g; }
 const rumple = (f, a, o = 0) => (x, y, z) => { const s = Math.sin(x * f + o + 2 * Math.sin(z * f * .7 + o)) * Math.cos(z * f * 1.1 + y * f * .8 + 1.7 * Math.sin(x * f * .45 + o)), t = Math.sin(y * f * 1.3 + x * f * .5 + o * 2); return [a * .5 * t, a * s, a * .5 * Math.sin(x * f * .9 + y * f + o)]; };
-const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg), wrap = (r, h, seg = 28) => new THREE.CylinderGeometry(r, r, h, seg, 1, true).translate(0, h / 2, 0);
-const tube = (pts, r, seg = 24, side = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, side);
+export const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg), wrap = (r, h, seg = 28) => new THREE.CylinderGeometry(r, r, h, seg, 1, true).translate(0, h / 2, 0);
+export const tube = (pts, r, seg = 24, side = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), seg, r, side);
 // Flat webbing along a path; `across` is the direction of its width.
 function ribbon(pts, across, w = .035, t = .003, seg = 24) {
   const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), a = new THREE.Vector3(...across).normalize(), P = [], uv = [], ix = [], L = c.getLength();
@@ -41,7 +41,7 @@ function loft(w, d, r, rows, { k = 8, arc = 7, side = 10, wave } = {}) { // a ro
 
 // ---------- printed labels and patterns, drawn in code ----------
 const drawn = new Map();
-function print(id, w, h, draw, o = {}) { if (drawn.has(id)) return drawn.get(id); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g, w, h); const t = new THREE.CanvasTexture(c); if (!o.data) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; drawn.set(id, t); return t; }
+export function print(id, w, h, draw, o = {}) { if (drawn.has(id)) return drawn.get(id); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; draw(g, w, h); const t = new THREE.CanvasTexture(c); if (!o.data) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; drawn.set(id, t); return t; }
 const fill = (g, c, ...r) => { g.fillStyle = c; g.fillRect(...r); }, text = (g, s, x, y, font, c) => { g.font = font; g.fillStyle = c; g.fillText(s, x, y); }, SANS = 'system-ui, Arial, sans-serif', SERIF = 'Georgia, "Times New Roman", serif';
 const lines = (g, x, y, w, n, step, c) => { for (let i = 0; i < n; i++) fill(g, c, x, y + i * step, w * (.6 + .4 * Math.abs(Math.sin(i * 7.3))), Math.max(1, step * .32)); };
 const waterLabel = () => print('water', 1024, 256, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#1c6fb4'); q.addColorStop(1, '#0c3f7c'); g.fillStyle = q; g.fillRect(0, 0, w, h); for (const x of [0, w / 2]) { g.fillStyle = '#dbeaf3'; g.beginPath(); g.moveTo(x + 30, 200); g.lineTo(x + 120, 90); g.lineTo(x + 170, 145); g.lineTo(x + 240, 60); g.lineTo(x + 350, 200); g.fill(); text(g, 'SPRING', x + 200, 105, `800 74px ${SANS}`, '#fff'); text(g, 'natural water', x + 200, 165, `italic 40px ${SERIF}`, '#fff'); fill(g, '#fff', x + 400, 40, 84, 176); lines(g, x + 408, 52, 68, 11, 14, '#456'); } });
@@ -59,7 +59,7 @@ const blob = () => print('blob', 128, 128, (g, w) => { const d = g.createImageDa
 
 // ---------- one thing ----------
 const V = () => new THREE.Vector3(); let blobMat;
-class Prop {
+export class Prop {
   constructor(scene) { this.g = new THREE.Group(); scene.add(this.g); this.six = { value: Array.from({ length: 6 }, V) }; this.glow = { value: 0 }; this.mats = new Map(); this.parts = new Map(); this.solids = []; }
   // look: col (linear), r roughness, m metal, map, n normal map, ns its strength, clear see-through plastic, soft lets light through
   mat(o) {
@@ -91,7 +91,7 @@ class Prop {
   put([x, y, h], turn = 0) { this.g.position.set(...toWorld(x, y, h)); this.g.rotation.set(0, turn * PI / 180, 0); this.light(); return this; }
   light() { // daylight, lamplight and reflections of the room it is in
     const p = this.g.position, [x, y] = toPlan(p.x, p.z), [d, l] = lightAt(x, y, p.y / .3048 + .4), D = U.dayLevel.value, L = U.lampLevel.value; for (let i = 0; i < 6; i++) this.six.value[i].set(d[i * 3] * D + l[i * 3] * L, d[i * 3 + 1] * D + l[i * 3 + 1] * L, d[i * 3 + 2] * D + l[i * 3 + 2] * L);
-    const env = A.roomEnv?.[zoneAt(x, y)]?.[0] || A.outEnv; for (const m of this.mats.values()) m.envMap = env;
+    if (this.dim) for (const v of this.six.value) v.multiplyScalar(this.dim); const env = A.roomEnv?.[zoneAt(x, y)]?.[0] || A.outEnv; for (const m of this.mats.values()) m.envMap = env;
   }
 }
 
@@ -131,14 +131,15 @@ function suitcase(scene, s) { // hard shell lying open; the lid hinges on its lo
   p.add(lining, loft(L - .02, W - .02, .06, [[0, 0], [.012, .002], [W / 2, .002]]), [0, .012, W / 2], [0, 0, 0], lid); p.add(zip, ribbon([[-.31, .009, W / 2 + .1], [0, .009, W / 2 + .1], [.31, .009, W / 2 + .1]], [0, 0, 1], .008, .003), [0, 0, 0], [0, 0, 0], lid);
   p.add({ map: tape(s.kind.toUpperCase()), r: .85 }, new THREE.PlaneGeometry(.22, .055).rotateX(PI / 2), [0, .0085, W / 2 - .03], [0, .03, 0], lid);
   p.add(black, tube([[-.07, H * .55, W / 2], [-.06, H * .55, W / 2 + .032], [.06, H * .55, W / 2 + .032], [.07, H * .55, W / 2]], .009)); p.add(black, tube([[L / 2, H * .6, -.07], [L / 2 + .032, H * .6, -.06], [L / 2 + .032, H * .6, .06], [L / 2, H * .6, .07]], .009));
-  for (const x of [-.2, .2]) p.add(WEB, ribbon([[x, .02, -W / 2 + .012], [x, .1, -W / 2 + .014], [x * 1.02, .145, -W / 2 + .02], [x * 1.05, H + .03, -W / 2 - .0], [x * 1.1, H + .045, -W / 2 - .05]], [1, 0, 0], .028, .003)); p.open = 1; lid.rotation.x = -1.82; return p.build();
+  for (const x of [-.2, .2]) p.add(WEB, ribbon([[x, .02, -W / 2 + .012], [x, .1, -W / 2 + .014], [x * 1.02, .145, -W / 2 + .02], [x * 1.05, H + .03, -W / 2 - .0], [x * 1.1, H + .045, -W / 2 - .05]], [1, 0, 0], .028, .003)); p.open = 1; lid.rotation.x = -1.82;
+  const pull = p.pull = new THREE.Group(), rod = { col: [.42, .43, .45], r: .3, m: .8 }; p.g.add(pull); for (const z of [-.085, .085]) p.add(rod, new THREE.CylinderGeometry(.007, .007, .4, 10).rotateZ(PI / 2).translate(.2, .1, z), [0, 0, 0], [0, 0, 0], pull); p.add(black, rbox(.032, .036, .23, .012).translate(.41, .082, 0), [0, 0, 0], [0, 0, 0], pull); p.build(); pull.position.x = L / 2; pull.visible = false; return p;
 }
 // Where each thing lies inside its suitcase: position, rotation, size.
 const PACKED = { case: [[-.2, .11, .11], [-PI / 2, 0, 0], .95], jug: [[.03, .095, .13], [-PI / 2, 0, 0], .95], bottles: [[.21, .06, .15], [-PI / 2, 0, 0], .92], groceries: [[-.2, .1, .2], [-PI / 2, 0, 0], .82], cereal: [[.06, .045, .13], [-PI / 2, 0, 0], .85], cans: [[.24, .013, -.09], [0, .1, 0], .9], shirts: [[-.215, .013, 0], [0, .05, 0], .8], jeans: [[.0, .013, .0], [0, -.04, 0], .8], sweaters: [[.215, .013, 0], [0, .03, 0], .78] };
 
 export class Props {
   constructor(scene, phys) {
-    block(phys); this.items = new Map(); this.anim = []; this.level = '';
+    this.phys = phys; this.boxes = block(phys); this.rolling = []; this.items = new Map(); this.anim = []; this.level = '';
     for (const i of ITEMS) { const p = new Prop(scene); MODEL[i.id](p); p.build().put(i.at, i.turn); if (i.id === 'cans') p.blob.visible = false; this.items.set(i, p); }
     this.cases = new Map(SUITCASES.map(s => [s.kind, suitcase(scene, s).put(s.at, s.turn)])); this.bags = LUGGAGE.map(l => { const p = new Prop(scene); MODEL[l.model](p); return p.build().put(l.at, l.turn); });
   }
@@ -147,7 +148,28 @@ export class Props {
   pack(items, player, full) { // things hop into their suitcase one after another; a full suitcase closes
     items.forEach((item, n) => { const p = this.items.get(item), c = this.cases.get(item.kind), [at, rot, k] = PACKED[item.id], to = c.g.localToWorld(new THREE.Vector3(...at)), q0 = p.g.quaternion.clone(), q1 = c.g.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot))), from = player.pos.clone().setY(player.pos.y + 1.05); p.blob.visible = false;
       this.run(.4, t => { p.g.visible = true; const e = ease(t); p.g.position.lerpVectors(from, to, e); p.g.position.y += Math.sin(e * PI) * .25; p.g.quaternion.slerpQuaternions(q0, q1, e); p.g.scale.setScalar(.25 + (k - .25) * e); if (t === 1) p.light(); }, n * .07); });
-    const wait = items.length * .07 + .45; for (const kind of full) { const c = this.cases.get(kind); this.run(.7, t => { c.lid.rotation.x = -1.82 * (1 - ease(t)); }, wait); }
+    const wait = items.length * .07 + .45; for (const kind of full) { const c = this.cases.get(kind); this.run(.7, t => { c.lid.rotation.x = -1.82 * (1 - ease(t)); if (t === 1) for (const i of ITEMS) if (i.kind === kind) this.items.get(i).g.visible = false; }, wait); }
+    return wait + .7;
+  }
+  // Once everything is packed, the suitcases stand up on their wheels and roll after the player in a row.
+  haul(player, wait) {
+    this.boxes.forEach(b => { b.on = false; }); this.way = [player.pos.clone()];
+    this.rolling = [...this.cases.values()].map((p, n) => { const c = { p, up: 0, flat: p.g.quaternion.clone(), at: p.g.position.clone(), dir: new THREE.Vector3(player.pos.x - p.g.position.x, 0, player.pos.z - p.g.position.z).normalize(), gap: .8 + n * .46 }; p.g.remove(p.blob); p.g.parent.add(p.blob); p.blob.position.copy(c.at); p.blob.rotation.y = p.g.rotation.y; this.run(.5, t => { c.up = ease(t); }, wait + n * .12); return c; });
+  }
+  roll(dt, player) { // follow the way the player walked, each at its own distance; true while any still moves
+    const w = this.way, q = player.pos; if (Math.hypot(q.x - w[0].x, q.z - w[0].z) > .06) { w.unshift(q.clone()); if (w.length > 60) w.pop(); } let busy = false;
+    for (const c of this.rolling) {
+      let left = c.gap - Math.hypot(q.x - w[0].x, q.z - w[0].z), i = 0, to = null; for (; i < w.length - 1; i++) { const l = Math.hypot(w[i].x - w[i + 1].x, w[i].z - w[i + 1].z); if (left <= l) { to = w[i].clone().lerp(w[i + 1], Math.max(0, left / l)); break; } left -= l; }
+      if (to && c.up > .5) { const ahead = w[Math.max(0, i - 2)], d = to.clone().sub(c.at).setY(0), m = d.length(); if (m > .004) { busy = true; c.at.addScaledVector(d, 1 - Math.exp(-dt * 9)); } const f = new THREE.Vector3(ahead.x - c.at.x, 0, ahead.z - c.at.z); if (m > .004 && f.length() > .05) c.dir.lerp(f.normalize(), 1 - Math.exp(-dt * 8)).normalize(); }
+      const y = this.phys.floorAt(c.at.x, c.at.z); c.at.y += (y - c.at.y) * (1 - Math.exp(-dt * 16)); this.stand(c); c.p.light();
+    } return busy;
+  }
+  stand(c) { const g = c.p.g, k = c.up, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(c.dir.z, -c.dir.x), 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, PI / 2 + .1))); g.quaternion.slerpQuaternions(c.flat, turn, k); g.position.copy(c.at).addScaledVector(c.dir, -.1375 * k); g.position.y += (L / 2 + .044) * k; c.p.pull.visible = k > .3; c.p.pull.scale.x = Math.max(.01, k); const b = c.p.blob; b.position.set(c.at.x, c.at.y + .004, c.at.z); b.rotation.y = Math.atan2(c.dir.x, c.dir.z); b.scale.set(1 - .28 * k, 1, 1 - .42 * k); }
+  load(car) { // the tailgate opens, the suitcases go in one after another, and it closes again
+    this.run(.6, t => car.gate(t)); const over = car.g.localToWorld(new THREE.Vector3(0, 1.45, 3.5));
+    this.rolling.forEach((c, n) => { const g = c.p.g, a = g.position.clone(), qa = g.quaternion.clone(), [x, y, z] = [[-.265, .742, 1.8], [.265, .742, 1.8], [0, 1.03, 1.82]][n], b = car.g.localToWorld(new THREE.Vector3(x, y, z)), qb = car.g.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, PI / 2, 0)));
+      this.run(.6, t => { const e = ease(t); c.p.blob.visible = false; g.position.set(...['x', 'y', 'z'].map(k => a[k] * (1 - e) ** 2 + 2 * over[k] * e * (1 - e) + b[k] * e * e)); g.quaternion.slerpQuaternions(qa, qb, ease(Math.min(1, t * 1.4))); c.p.pull.scale.x = Math.max(.01, 1 - t * 2); if (t > .5) c.p.pull.visible = false; if (t > .8) c.p.dim = .35; c.p.light(); }, .45 + n * .38); });
+    this.rolling = []; this.run(.6, t => car.gate(1 - t), 2.2);
   }
   run(time, fn, wait = 0) { this.anim.push({ t: -wait, time, fn }); }
   // Returns true while something moves, so the sun's shadows get redrawn. `aim` is what the player can use right now.

@@ -3,7 +3,8 @@
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
 You start outside a house. Visit every room (halls and closets don't count) and a countdown of a minute and a half to the hurricane begins.
 Meanwhile the clouds darken and wind into a spiral, the wind picks up and it starts to rain. In that time you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
-back corner of the great room, and pack them. Getting away by car, and the storm's sounds, come next.
+back corner of the great room, and pack them. A green trail then leads to the car (a Rivian R1S): load the suitcases, choose where to drive and leave before the
+hurricane arrives. The only place to go so far is the airport, which isn't built yet and is the house again. The airport and the storm's sounds come next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -11,7 +12,7 @@ Play: https://sgnoohc.github.io/monet/disaster-survival/
 |---|---|---|
 | Move / look | WASD / mouse | sticks |
 | Run | Shift | R2 or L3 |
-| Open or close doors | E | X |
+| Doors, take, pack, car | E | X |
 | Jump | Space | A |
 | First or third person | V | Y |
 
@@ -35,6 +36,8 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/story.js` | What happens when: rooms to visit, the countdown, the hurricane's arrival (no three.js) |
 | `src/packing.js` | The packing job: what there is to find and where, the suitcases, what is packed (no three.js). **Move things here.** |
 | `src/props.js` | Models of those things, drawn in code, and how they move and are lit |
+| `src/leaving.js` | The way out: the car's spot, the green trail, places to drive to, and each step from loading to arriving (no three.js). **Add places here.** |
+| `src/car.js`, `src/trail.js` | The car, shaped and drawn in code, with a tailgate that opens; the green trail |
 | `src/reach.js` | What the player can take or open from where they stand (no three.js) |
 | `src/storm.js` | The hurricane: turns one number from 0 to 1 into light, clouds, wind and rain |
 | `src/main.js` | Scene, exposure, on-screen text and game loop |
@@ -47,11 +50,12 @@ the garage interior and most of the half bath don't appear in it, so those are e
 
     node test/story.js             # the room list and countdown behave
     node test/packing.js           # everything to pack can be reached, with time to spare
+    node test/leaving.js           # the trail can be walked, the car works, and there is time to leave
     node test/walk.js              # every room is reachable, every door works from both sides, the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
 
-Bake again after any change to shapes, colours in `kit.js`, or lamps. Things in `packing.js` and `props.js` are lit live and need no bake. If the browser console says the baked
+Bake again after any change to shapes, colours in `kit.js`, or lamps. The car and the things in `packing.js` and `props.js` are lit live and need no bake. If the browser console says the baked
 light does not match the house, this step was missed.
 
 ## Run
