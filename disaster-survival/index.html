@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hurricane Survival</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe2ec; color: #fff; font: 16px/1.5 system-ui, sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 3px #000a; opacity: 0; transition: opacity .3s; }
+  .playing .hud { opacity: 1; }
+  #place { left: 20px; top: 16px; font-size: 20px; font-weight: 600; }
+  #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); background: #10191fcc; padding: 6px 14px; border-radius: 6px; white-space: nowrap; }
+  #prompt:empty { display: none; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: flex-end; padding: clamp(20px, 5vw, 64px); background: linear-gradient(75deg, #0d171eeb 0%, #0d171ea8 38%, transparent 70%); }
+  .playing #menu { display: none; }
+  #menu > div { max-width: 400px; }
+  h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.05; margin: 0 0 12px; letter-spacing: -.02em; }
+  p { margin: 0 0 18px; color: #dbe5ea; }
+  dl { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 18px; margin: 0 0 22px; font-size: 14px; color: #dbe5ea; }
+  dt { font-weight: 600; color: #fff; } dd { margin: 0; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; cursor: pointer; }
+  #start { background: #f2b632; color: #1b1405; padding: 12px 26px; font-size: 18px; }
+  #start:hover { background: #ffc94f; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #pads { display: none; position: fixed; right: 18px; bottom: 24px; gap: 10px; }
+  .touch.playing #pads { display: flex; } #pads button { width: 64px; height: 64px; border-radius: 50%; background: #10191f99; color: #fff; touch-action: none; }
+  #error { position: fixed; inset: auto 0 0; background: #7c1d1d; padding: 10px 20px; } #error:empty { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="hud" id="place"></div>
+<div class="hud" id="prompt"></div>
+<main id="menu"><div>
+  <h1>Hurricane Survival</h1>
+  <p>The storm isn't here yet. Walk around the house and the street, and get to know the place.</p>
+  <dl>
+    <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
+    <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>
+    <dt>Run</dt><dd>Shift</dd><dd>R2 or L3</dd>
+    <dt>Doors</dt><dd>E</dd><dd>X</dd>
+    <dt>Jump</dt><dd>Space</dd><dd>A</dd>
+    <dt>Change view</dt><dd>V</dd><dd>Y</dd>
+  </dl>
+  <button id="start">Start walking</button>
+</div></main>
+<div id="pads"><button data-act="view">View</button><button data-act="use">Use</button><button data-act="jump">Jump</button></div>
+<div id="error" role="alert"></div>
+<script>addEventListener('error', e => { document.getElementById('error').textContent = 'The game could not start: ' + (e.message || 'a file failed to load') + '. It needs a browser with WebGL 2.'; });</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
