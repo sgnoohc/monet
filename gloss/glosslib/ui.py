@@ -527,22 +527,25 @@ class Reader:
         """What the box keeps back, by name."""
         if s["kind"] == "move":
             return ["all rows"] if len(s.get("draw", {}).get("rows", ())) > 15 else []
-        got = [("values", s.get("values") and s.get("pic")), ("why", s.get("why")), ("new words", s.get("terms")), ("a question", s.get("question")), ("so far", s.get("recap"))]
+        got = [("the values", s.get("values") and s.get("pic")), ("the reason", s.get("why")), ("new words", s.get("terms")), ("a question", s.get("question")), ("a summary so far", s.get("recap"))]
         return [n for n, there in got if there]
 
     def between(self):
-        """What + would show here, in words."""
+        """What + would show here, in words: (all of it, short)."""
         if self.level() == 4 or len(self.depths()) == 1:
-            return ""
-        i, see = self.step, self.stops()
-        deep = self.stops(self.depths()[self.depths().index(self.level()) + 1])
-        kind = self.tour["steps"][i]["kind"]
-        if kind == "line":
+            return "", ""
+        i, see, t = self.step, self.stops(), self.tour
+        deep, s = self.stops(self.depths()[self.depths().index(self.level()) + 1]), t["steps"][i]
+        many = lambda n, what: f"{n} {what}{'s' if n > 1 else ''}"
+        if s["kind"] == "line":
             n = sum((self.last() or 0) < q < i for q in deep)
-            return f"+: the {n} steps before it" if n > 1 else "+: the step before it" if n else "+: every line"
-        n = sum(i < q < next((j for j in see if j > i), 10 ** 9) for q in deep)
-        what = {1: "chapter", 2: "key line", 3: "step"}[self.level()]
-        return f"+: its {n} {what}{'s' if n > 1 else ''}" if n and kind != "start" else "+: deeper"
+            return (f"Press + to see the {many(n, 'step') if n > 1 else 'step'} skipped before this line", f"Press + for {many(n, 'skipped step')}") if n else ("Press + to see every line", "Press + for every line")
+        if s["kind"] == "chapter":
+            n = sum(q > i and t["steps"][q]["chapter"] == s["chapter"] and t["steps"][q]["kind"] != "chapter" for q in deep)
+            what = "key line" if self.level() == 2 and 3 in self.depths() else "step"
+        else:
+            n, what = sum(i < q < next((j for j in see if j > i), 10 ** 9) for q in deep) if s["kind"] == "part" else 0, "chapter"
+        return (f"Press + to see the {many(n, what)} in this {s['kind']}", f"Press + for {many(n, what)}") if n else ("Press + for more detail",) * 2
 
     def picture(self, s, w):
         """Rows of a step's diagram; Claude's have their width, and give way to the values where they do not fit."""
@@ -626,11 +629,17 @@ class Reader:
         self.scr.put(y + h - 1, x, "┗" + "━" * (w - 2) + "┛", edge)
         more, deep = self.extras(s), self.between()
         left = "Space: back to the step" if self.away() else f"Space: {self.below} more lines" if self.below else "Space: next"
-        x_ = "x: back" if self.more else "x: " + ", ".join(more) if more else ""
+        x_ = "Press x to go back to the text" if self.more else "Press x to see " + (" and ".join([", ".join(more[:-1]), more[-1]]) if len(more) > 1 else more[0]) if more else ""
+        x0 = "Press x to go back" if self.more else "Press x for more" if more else ""
         self.scr.put(y + h - 1, x + 2, f" {left} ", edge)
-        for right in ("   ".join(q for q in (deep, x_) if q), "   ".join(q for q in (deep, "x: more" if x_ and not self.more else x_) if q), deep.partition(":")[0] and "+: deeper", "x: more" if more else ""):
-            if right and len(left) + len(right) + 10 < w:
-                self.scr.put(y + h - 1, x + w - len(right) - 4, f" {right} ", S["dim"])
+        for part in ((deep[0], x_), (deep[0], x0), (deep[1], x0), (deep[1],), (x0,)):          # the longest that fits
+            part = [f" {q} " for q in part if q]
+            if part and len(left) + sum(map(len, part)) + 2 * len(part) + 8 < w:
+                at = x + w - 2
+                for q in part[::-1]:
+                    at -= len(q)
+                    self.scr.put(y + h - 1, at, q, S["text"])
+                    at -= 2
                 break
 
     # -- explanations: each a list of (style, text) rows

@@ -80,7 +80,7 @@ in a job, `srun ... gloss tour ...`). A line taken again in a loop shows its val
 | 4 Every line | everything that ran, with every way in, out and around |
 
 Each level has all the stops of the one before it. `+` goes deeper at the same place: into a part or a chapter, or, on a line, to the steps that were left out on the way to it. `-` goes back out. The
-lower edge of the box says what `+` would show, and the upper edge says `14 steps later` where the level leaves something out. gloss remembers the depth.
+lower edge of the box says what `+` would show (`Press + to see the 16 chapters in this part`), and the upper edge says `14 steps later` where the level leaves something out. gloss remembers the depth.
 
 Long lines of code go on in the next row, and the box uses the width of the window. A diagram that Claude drew has a fixed width: in a window too narrow for it, the recorded values stand in its place.
 

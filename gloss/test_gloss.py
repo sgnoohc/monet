@@ -546,13 +546,15 @@ class Lesson(Screen):
         for n in (1, 2, 3):
             self.assertLessEqual(set(r.stops(n)), set(r.stops(n + 1)))
         self.press(r, " ")
-        self.assertIn("+: its 2 chapters", show())
+        self.assertIn("Press + to see the 2 chapters in this part", show())
         self.press(r, "+")                                                      # into the part
         self.assertEqual((r.level(), t["steps"][r.step]["head"]), (2, "One"))
         self.assertIn("At its end", show())
+        self.assertIn("Press + to see the 1 key line in this chapter", show())
         self.press(r, "+")
         self.assertEqual((r.level(), t["steps"][r.step].get("key")), (3, True))
         self.assertIn("later ━━▶", show())
+        self.assertRegex(show(), r"Press \+ to see the \d steps skipped before this line ━━ Press x to see the values, a question and a summary so far ━┛")
         key = r.step
         self.press(r, "+")                                                      # what was left out on the way to that line
         self.assertEqual((r.level(), t["steps"][r.step]["head"]), (4, "→ Into run"))
