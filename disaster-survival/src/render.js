@@ -13,7 +13,7 @@ export const HOUSE = { id: 'house', zoneAt: P.zoneAt, roomAt: P.roomAt, rooms: P
 export let site = HOUSE;
 export function enter(s) { site = s; U.tDay.value = s.light.day; U.tLamp.value = s.light.lamp; U.lampLevel.value = s.lamps; const [x, z, a, b] = s.far; U.farAt.value.set(x, z, a, b); U.home.value = s === HOUSE ? 1 : 0; const c = s.cover || [0, 0, 0, 0], p = toWorld(c[0], c[1]), q = toWorld(c[2], c[3]); U.cover.value.set(p[0], p[2], q[0], q[2]); }
 
-const url = f => new URL('../assets/' + f, import.meta.url).href;
+const url = f => new URL('../assets/' + f + (globalThis.FILES?.[f] ? '?v=' + globalThis.FILES[f] : ''), import.meta.url).href; // FILES: see tools/stamp.mjs
 export const A = { tex: {} }; // everything that is loaded
 
 const NAMES = { plank: 'cnr', grass: 'cn', mulch: 'cn', concrete: 'cn', asphalt: 'cn', fence: 'cn', rock: 'cn', shingle: 'cn', marble: 'cn', hex: 'cn', mosaic: 'cn', plaster: 'n', bark: 'cn', denim: 'cn', jersey: 'cn' };

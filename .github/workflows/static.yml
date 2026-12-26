@@ -46,6 +46,7 @@ jobs:
           cp -R cms_event_display/index.html cms_event_display/cms_parts.js cms_event_display/events _site/cms_event_display/
           cp lantern-harbor/index.html _site/lantern-harbor/
           cp -R disaster-survival/index.html disaster-survival/src disaster-survival/assets disaster-survival/vendor _site/disaster-survival/
+          node disaster-survival/tools/stamp.mjs _site/disaster-survival
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

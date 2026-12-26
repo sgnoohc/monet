@@ -75,7 +75,16 @@
 </div></main>
 <div id="pads"><button data-act="view">View</button><button data-act="use">Use</button><button data-act="jump">Jump</button></div>
 <div id="error" role="alert"></div>
-<script>addEventListener('error', e => { document.getElementById('error').textContent = 'The game could not start: ' + (e.message || 'a file failed to load') + '. It needs a browser with WebGL 2.'; });</script>
+<script>
+// Says what really went wrong: no WebGL 2, or something in the game itself.
+addEventListener('error', e => {
+  const box = document.getElementById('error'), what = e.message || (e.target?.tagName === 'SCRIPT' ? 'a file did not load' : ''); if (!what || box.textContent) return;
+  let gl = null; if (!window.game) try { gl = document.createElement('canvas').getContext('webgl2'); } catch {}
+  box.textContent = !window.game && !gl ? 'The game could not start because 3D graphics (WebGL 2) are off in this browser. Turn on hardware acceleration in the browser settings and restart the browser, or use another browser.'
+    : (window.game ? 'Something went wrong. ' : 'The game could not start. ') + 'Reload the page to try again. If it happens again, this is the reason: ' + what;
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+}, true);
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

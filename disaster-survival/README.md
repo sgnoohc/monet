@@ -76,6 +76,7 @@ the garage interior and most of the half bath don't appear in it, so those are e
     node test/arrival.js           # the way from the plane to the rental cars is open, nobody can leave the lot on foot, renting works
     node test/crossing.js          # the car stays on the road, both bridges do what they should, the car can be returned, only Delta flies home
     node test/plane.js             # the seat can be reached, nobody gets out, seats and passengers make sense
+    node tools/stamp.mjs <copy>    # done by the deploy: versions every file, so browsers never mix old and new ones
     node test/walk.js              # every room is reachable, every door works from both sides, the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out (sky seen through windows counts too)
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
