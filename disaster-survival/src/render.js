@@ -47,7 +47,7 @@ export function lightAt(x, y, h) {
 // ---------- materials ----------
 export const U = { tDay: { value: null }, tLamp: { value: null }, tSky: { value: null }, dayLevel: { value: 1 }, lampLevel: { value: .04 }, sunLevel: { value: 1 }, time: { value: 0 }, wind: { value: .35 },
   // set by storm.js: how far the storm is, cloud spiral, wind strength and its own clock, rain, wet ground, mist, room reflections
-  tCloud: { value: null }, storm: { value: 0 }, twist: { value: 0 }, spin: { value: 0 }, gale: { value: 0 }, blow: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, haze: { value: 0 }, hazeCol: { value: new THREE.Color(0, 0, 0) }, envLevel: { value: 1 },
+  tCloud: { value: null }, storm: { value: 0 }, twist: { value: 0 }, spin: { value: 0 }, gale: { value: 0 }, blow: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, haze: { value: 0 }, hazeCol: { value: new THREE.Color(0, 0, 0) }, envLevel: { value: 1 }, bolt: { value: new THREE.Vector4(0, 1, 0, 0) }, // lightning: its direction and how bright it is right now
   farAt: { value: new THREE.Vector4(0, 0, 17, 60) }, home: { value: 1 } }; // where the ground fades into the sky photo; 1 at the house
 const LOOK = {
   paint: { n: 'plaster', ns: .22, r: .82 }, ceiling: { n: 'plaster', ns: .5, r: .95 }, trim: { r: .42 }, extrim: { r: .6 }, siding: { n: 'plaster', ns: .12, r: .72 }, shingle: { c: 'shingle', n: 'shingle', ns: 1, r: .94 }, plank: { c: 'plank', n: 'plank', ns: .9, rm: 'plank', r: 1 },
@@ -60,11 +60,12 @@ const LOOK = {
 const VERT = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvl; centroid varying vec2 vL; varying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvL = uvl; vW = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
 // The sky photo. As the storm grows its clouds wind up around a point behind the house, darker clouds
 // fill the gaps and follow the same spiral, and the trees on the horizon sink into the mist.
-export const SKYFN = `uniform sampler2D tSky, tCloud; uniform float storm, twist, spin, time, dayLevel; uniform vec3 hazeCol;
+export const SKYFN = `uniform sampler2D tSky, tCloud; uniform float storm, twist, spin, time, dayLevel; uniform vec3 hazeCol; uniform vec4 bolt;
 const vec2 EYE = vec2(.12, -.83);
 vec3 photo(vec3 d){ vec2 u = vec2(atan(d.z, d.x) * .15915494 + .5, 1. - (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / .75); vec3 c = texture2D(tSky, vec2(u.x, max(u.y, .002))).rgb; c *= c; c = min(c / max(1. - c, .012), 40.); float g = smoothstep(.0, -.03, d.y); return c * mix(vec3(1.), vec3(.9, 1.12, .72), g); }
 mat2 wind(float r, float a){ a += twist * log(2.7 / (r + .13)); float s = sin(a), c = cos(a); return mat2(c, s, -s, c); }
 float cloud(vec2 p){ float r = length(p); vec2 q = wind(r, spin) * p; float n = texture2D(tCloud, q * .3).r * .56 + texture2D(tCloud, q * .87 + .31).r * .3 + texture2D(tCloud, q * 2.7 + .7).g * .14; return n + .17 * smoothstep(.1, .8, storm) * (q.x * q.x - q.y * q.y) / (r * r + .03); }
+float openSky(vec3 d){ vec3 c = photo(d); return max(max(smoothstep(.98, 1.2, c.b / max(c.g, .001)), smoothstep(.24, .4, dot(c, vec3(.3, .59, .11)))) * smoothstep(.05, .12, d.y), smoothstep(.36, .4, d.y)); } // 0 behind the trees on the horizon
 vec3 skyAt(vec3 d){
   if (storm < .001) return photo(d);
   vec3 c = photo(d + vec3(sin(time * 2.1 + d.x * 60.), 0., sin(time * 1.7 + d.z * 60.)) * .0016 * storm * smoothstep(.02, .12, d.y)); float l = dot(c, vec3(.3, .59, .11));
@@ -76,6 +77,7 @@ vec3 skyAt(vec3 d){
   dark *= 1. - .4 * storm * exp(-pow((r - .31) / .13, 2.)); dark = mix(dark, vec3(.6, .68, .71), smoothstep(.2, .07, r + (n - .5) * .1) * smoothstep(.62, .97, storm));
   c = mix(c * mix(1., .5, storm), dark, smoothstep(e, e + .2, n)) * mix(1., .15, smoothstep(0., .95, storm));
   float low = smoothstep(.34, .0, d.y) * smoothstep(.15, .9, storm); c = mix(c, hazeCol * (.75 + .5 * texture2D(tCloud, vec2((d.x + d.z) * .9, d.y * .22 + time * .012)).r), low * .8);
+  if (bolt.w > .001) { float q = max(0., dot(d, bolt.xyz)); c += bolt.w * vec3(.7, .8, 1.) * (.1 + .5 * pow(q, 5.) + 1.6 * pow(q, 40.)) * clamp(.25 + (n - .3) * 2.4 + (n - n2) * 3., .12, 1.8); }
   return mix(land, c, sky);
 }`;
 export function patch(m, o = {}) { // baked light instead of ambient, room-shaped reflections
@@ -111,7 +113,7 @@ export function patch(m, o = {}) { // baked light instead of ambient, room-shape
         #if GLASS == 1
           if (!gl_FrontFacing) { outgoingLight = vec3(0.); diffuseColor.a = 0.; } // from indoors only the rain on it shows
         #endif
-        #if GLASS == 1 // rain on the windows: beads, and drops running down
+        #if GLASS != 2 // rain on the windows: beads, and drops running down
           if (rain > .01) { float wetness = rain * (home > .5 && abs(vW.x - ${((P.porch.x0 + P.porch.x1) / 2 - 20) * FT}) < ${(P.porch.x1 - P.porch.x0) / 2 * FT} && vW.z < ${(-P.D + 2) * FT} ? .2 : 1.); vec2 g = vec2(vW.x + vW.z, vW.y), c = g * 60., id = floor(c); float a = hash(id), b = hash(id + 7.7), z = .42 * b * smoothstep(1., .55, fract(a * 7. + time * .1)), m = step(1. - .42 * wetness, a) * smoothstep(z, z * .4, length(fract(c) - .5 - (vec2(b, a) - .5) * .3)) * smoothstep(.55, .15, fwidth(c.y)), shade = mix(.3, 2.2, smoothstep(.75, .25, fract(c.y)));
             float x = g.x * 24., i = floor(x), s = hash(vec2(i, 3.)), y = fract(g.y * .5 + time * (.08 + .3 * s) + s * 9.); float side = (fract(x) - .5 - .2 * sin(g.y * 19. + s * 40.)) / .16, run = step(1. - .55 * wetness, hash(vec2(i, 9.))) * smoothstep(1., .3, abs(side)) * (.45 * exp(-y * 5.) + smoothstep(.03, .0, abs(y - .015))); shade = mix(shade, 1.1 + .9 * side, step(m, run)); m = max(m, run);
             m = min(m, 1.) * .75; outgoingLight = outgoingLight * (1. - m) + hazeCol * m * max(shade, .2); diffuseColor.a = mix(diffuseColor.a, .9, m); }

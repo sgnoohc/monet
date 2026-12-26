@@ -37,7 +37,7 @@
   dt { font-weight: 600; color: #fff; } dd { margin: 0; }
   button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; cursor: pointer; }
   #start { background: #f2b632; color: #1b1405; padding: 12px 26px; font-size: 18px; }
-  #start:hover { background: #ffc94f; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #start:hover { background: #ffc94f; } #sound { background: #ffffff1f; color: #fff; padding: 12px 18px; font-size: 16px; margin-left: 8px; } #sound:hover { background: #ffffff33; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #pads { display: none; position: fixed; right: 18px; bottom: 24px; gap: 10px; }
   .touch.playing #pads { display: flex; } #pads button { width: 64px; height: 64px; border-radius: 50%; background: #10191f99; color: #fff; touch-action: none; }
   #error { position: fixed; inset: auto 0 0; background: #7c1d1d; padding: 10px 20px; } #error:empty { display: none; }
@@ -68,9 +68,10 @@
     <dt>Doors</dt><dd>E</dd><dd>X</dd>
     <dt>Jump</dt><dd>Space</dd><dd>A</dd>
     <dt>Change view</dt><dd>V</dd><dd>Y</dd>
+    <dt>Sound on or off</dt><dd>M</dd><dd></dd>
   </dl>
   <div id="load"><div id="bar"></div></div>
-  <button id="start">Start walking</button>
+  <button id="start">Start walking</button> <button id="sound" aria-pressed="true">Sound on</button>
 </div></main>
 <div id="pads"><button data-act="view">View</button><button data-act="use">Use</button><button data-act="jump">Jump</button></div>
 <div id="error" role="alert"></div>

@@ -2,11 +2,11 @@
 
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
 You start outside a house. Visit every room (halls and closets don't count) and a countdown of a minute and a half to the hurricane begins.
-Meanwhile the clouds darken and wind into a spiral, the wind picks up and it starts to rain. In that time you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
+Meanwhile the clouds darken and wind into a spiral, the wind picks up and it starts to rain; you hear it build, and lightning strikes in the last 30 seconds. In that time you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
 back corner of the great room, and pack them. A green trail then leads to the car (a Rivian R1S): load the suitcases, choose where to drive and leave before the
-hurricane arrives. At the airport, a made-up one, put the suitcases on the belt, stand still in the body
+hurricane arrives. At the airport, a made-up one on the edge of the storm with some rain and wind, put the suitcases on the belt, stand still in the body
 scanner and pick them up again. Three flights are boarding: American, Delta and United. The signs show when each one leaves and when the hurricane gets there; only American
-leaves in time. Boarding another one ends in a failed departure, and you can try again from the gates. What comes after the flight, and the storm's sounds, are next.
+leaves in time. Boarding another one ends in a failed departure, and you can try again from the gates. What comes after the flight is next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -17,6 +17,7 @@ Play: https://sgnoohc.github.io/monet/disaster-survival/
 | Doors, take, pack, car, board | E | X |
 | Jump | Space | A |
 | First or third person | V | Y |
+| Sound on or off | M | |
 
 Touch works too: drag on the left to move, on the right to look.
 
@@ -45,6 +46,8 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/terminal.js` | The airport on screen: what the signs show, the planes' paint, staff, scanner doors. Built while the screen is black |
 | `src/reach.js` | What the player can take or open from where they stand (no three.js) |
 | `src/storm.js` | The hurricane: turns one number from 0 to 1 into light, clouds, wind and rain |
+| `src/lightning.js` | Lightning: when it strikes, the bolt, the flash (one soft glow for people who ask for less motion) |
+| `src/sound.js` | Every sound, made in code: wind, rain, thunder, steps, doors, packing, the car |
 | `src/main.js` | Scene, exposure, on-screen text and game loop |
 | `assets/` | Textures, sky photo and baked light, all made by the scripts in `tools/` |
 
@@ -74,7 +77,7 @@ light does not match the house, this step was missed.
 - `?cam=x,y,height,yaw,pitch,fov` fixes the camera for screenshots, e.g. `?cam=30,-30,5.5,12,3`.
 - `?open` opens every door.
 - `?airport` starts at the airport, `?airport=gates` after security.
-- `?storm=0.5` fixes the storm at that strength, from 0 (fine day) to 1 (hurricane).
+- `?storm=0.5` fixes the storm at that strength, from 0 (fine day) to 1 (hurricane). Above 0.67 there is lightning.
 
 `tools/textures.mjs` and `tools/sky.mjs` rebuild the textures and sky from the original scans, which are not in the repo.
 

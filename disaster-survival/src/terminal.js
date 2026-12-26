@@ -1,6 +1,7 @@
 // The airport on screen: signs and boards, the planes' paint, staff, the scanner's doors and lights. The building itself is in airport.js.
 import { THREE, A, U, buildMeshes, captureRooms, enter, site, loadSite, lightAt } from './render.js';
-import { build, scannerDoors, SITE, SIGNS, GATES, SCAN, BELT, HURRICANE, NAME, JET, AGAIN, START } from './airport.js';
+import { build, scannerDoors, SITE, SIGNS, GATES, SCAN, BELT, HURRICANE, NAME, JET, AGAIN, START, APRON } from './airport.js';
+import { WIND } from './storm.js';
 import { toWorld, FT } from './kit.js';
 import { Person } from './player.js';
 import { Prop, rbox } from './props.js';
@@ -57,6 +58,17 @@ const PEOPLE = [ // where (plan feet), which way they face (degrees, 0 away from
   [[-17.6, 112], 90, { skin: SKIN[4], hair: HAIR[4], shirt: [.34, .3, .24], jeans: [.05, .06, .08], shoe: [.3, .29, .27] }], [[54, 109], -78, { skin: SKIN[1], hair: HAIR[1], shirt: [.36, .1, .04], jeans: [.1, .11, .12], shoe: [.05, .05, .05], plain: true }], [[51.6, 111.4], -100, { skin: SKIN[2], hair: HAIR[3], shirt: [.09, .17, .13], jeans: [.16, .13, .09], shoe: [.06, .04, .03], plain: true }], [[30.5, 146.5], 8, { skin: SKIN[0], hair: HAIR[2], shirt: [.12, .13, .2], jeans: [.05, .06, .09], shoe: [.4, .4, .4] }],
 ];
 
+// A windsock on its pole: hangs down when it is calm, lifts and flutters with the gusts.
+const TO = Math.atan2(WIND[1], WIND[0]);
+class Sock {
+  constructor(scene, [x, y]) {
+    const p = this.p = new Prop(scene), pole = { col: [.62, .63, .63], r: .4, m: .5 }, H = 5.2; p.add(pole, new THREE.CylinderGeometry(.045, .06, H, 14), [0, H / 2, 0]); p.add({ col: [.3, .3, .3], r: .9 }, new THREE.CylinderGeometry(.3, .34, .16, 20), [0, .08, 0]); p.add(pole, new THREE.TorusGeometry(.42, .018, 8, 28).rotateY(PI / 2), [.47, H - .06, 0]); p.add(pole, new THREE.CylinderGeometry(.014, .014, .1, 8).rotateZ(PI / 2), [.03, H - .06, 0]); p.build(); p.put([x, y, APRON]); p.g.rotation.y = -TO;
+    this.rings = 26; this.round = 18; const n = (this.rings + 1) * (this.round + 1), g = new THREE.BufferGeometry(), ix = [], uv = []; for (let i = 0; i <= this.rings; i++) for (let j = 0; j <= this.round; j++) { uv.push(j / this.round, i / this.rings); if (i && j) { const a = (i - 1) * (this.round + 1) + j - 1, b = a + this.round + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const cloth = p.mat({ map: paint(16, 160, (c, w, h) => { for (let i = 0; i < 5; i++) fill(c, i % 2 ? '#e9e6df' : '#d9490f', 0, h - (i + 1) * h / 5, w, h / 5); }), r: .85, soft: 1 }); this.m = new THREE.Mesh(g, cloth); this.m.castShadow = true; this.m.frustumCulled = false; this.m.position.set(.47, H - .06, 0); p.g.add(this.m); p.light();
+  }
+  update(gale, blow) { const P = this.m.geometry.attributes.position, W = this.round + 1, L = 2.9 / this.rings, gust = .6 + .28 * Math.sin(blow * .8) + .2 * Math.sin(blow * 2.1); let x = 0, y = 0, z = 0, k = 0; for (let i = 0; i <= this.rings; i++) { const s = i / this.rings, r = .42 - .23 * s, lift = Math.max(-1.45, -1.5 + 1.9 * Math.min(1, gale * (.35 + gust))), a = lift * Math.min(1, .35 + s * 1.6) + .16 * gale * Math.sin(blow * 7 - s * 7), b = .2 * Math.sin(blow * 1.3) + .26 * s * Math.sin(blow * 5.1 - s * 5); const dx = Math.cos(a) * Math.cos(b), dy = Math.sin(a), dz = Math.cos(a) * Math.sin(b); if (i) { x += dx * L; y += dy * L; z += dz * L; } for (let j = 0; j < W; j++) { const t = j / this.round * 2 * PI, c = Math.cos(t) * r, q = Math.sin(t) * r * (1 - .12 * s); P.setXYZ(k++, x - dy * q, y + Math.cos(a) * q, z + c); } } P.needsUpdate = true; this.m.geometry.computeVertexNormals(); }
+}
+
 const NAMES = ['terrazzo_c', 'terrazzo_n', 'carpet_c', 'carpet_n', 'ceiltile_c', 'ceiltile_n', 'leather_n'], pause = () => new Promise(r => setTimeout(r));
 export class Terminal {
   // Files are fetched right away; the building is put together later, behind the black screen.
@@ -72,15 +84,16 @@ export class Terminal {
     const S = SCAN, glass = { col: [.55, .62, .64], r: .05, clear: 1 }, steel = { col: [.4, .4, .41], r: .3, m: .9 }; const shut = scannerDoors(world.phys); this.doors = [-1, 1].map((e, i) => { const y = S.y + e * 2.32, leaves = [-1, 1].map(s => { const p = new Prop(scene); p.add(glass, rbox(.46, 1.55, .012, .004, { s: 1 }), [-s * .23, .16, 0]); p.add(steel, rbox(.03, 1.75, .03, .008, { s: 2 }), [0, .06, 0]); p.add(steel, rbox(.46, .03, .022, .006, { s: 1 }), [-s * .23, 1.7, 0]); p.add(steel, rbox(.46, .03, .022, .006, { s: 1 }), [-s * .23, .14, 0]); p.build(); p.blob.visible = false; p.put([S.x + s * 1.62, y, 0]); p.side = s; return p; }); return { e, leaves, t: 0, solid: shut[i] }; });
     this.mast = new Prop(scene); for (const s of [-1, 1]) this.mast.add({ col: [.05, .055, .06], r: .3 }, rbox(.05, 2.05, .2, .02, { s: 2 }), [s * (S.r - .3) * FT, .1, 0]); this.mast.build(); this.mast.blob.visible = false; this.mast.put([S.x, S.y, 0]);
     const lampMat = this.lamp = new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(1, 0, 0) }, ex }, toneMapped: false, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 c; uniform float ex; void main(){ gl_FragColor = vec4(c / ex, 1.); }' }); for (const e of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.62, .1), lampMat), y = S.y + e * (S.r + .235); m.position.set(...toWorld(S.x, y, 7.8)); m.rotation.y = e < 0 ? 0 : PI; scene.add(m); }
+    this.socks = [[-5, 178], [79, 74]].map(p => new Sock(scene, p));
     // rubber strips at both ends of the x-ray machine
     const curtain = new Prop(scene); for (const y of [BELT.m0 - .05, BELT.m1 + .05]) for (let i = 0; i < 9; i++) { const [X, Y, Z] = toWorld(BELT.x - .94 + i * .235, y + (i % 2) * .02, BELT.h + .05); curtain.add({ col: [.02, .021, .023], r: .75 }, rbox(.074, 1.55 * FT, .004, .001, { s: 1 }), [X, Y, Z]); } curtain.build(); curtain.blob.visible = false; this.curtain = curtain;
     this.people = PEOPLE.map(([p, turn, tint]) => { const [x, , z] = toWorld(...p), q = new Person(scene, world.phys, { x, z, yaw: turn * PI / 180 }, tint); q.face = turn * PI / 180; q.time = x * 3; q.amp = 0; q.pose(0); world.phys.addBox(x, z, .2, .2, 0, 0, 1.8); return q; }); await pause();
     enter(SITE); this.lit(); this.curtain.six.value.forEach((v, i) => { const [d, l] = lightAt(BELT.x, BELT.m0 - 2, 3.5); v.set(...[0, 1, 2].map(c => (d[i * 3 + c] + l[i * 3 + c] * U.lampLevel.value) * .7)); }); ex.value = .5; scene.add(sky); const people = this.people.map(p => p.body); people.forEach(b => { b.visible = false; }); this.renderer.shadowMap.needsUpdate = true; captureRooms(this.renderer, scene, [], SITE, 256); people.forEach(b => { b.visible = true; }); for (const p of this.props) p.light(); await pause(); if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(scene, camera); else this.renderer.compile(scene, camera); if (was !== SITE) enter(was); this.ready = true; return this;
   }
-  get props() { return [...this.doors.flatMap(d => d.leaves), this.mast]; }
+  get props() { return [...this.doors.flatMap(d => d.leaves), this.mast, ...this.socks.map(s => s.p)]; }
   lit() { this.people.forEach(p => p.light(lightAt, U)); this.props.forEach(p => p.light()); }
   update(dt, boarding, player, exposure) { // true while something moves
-    ex.value = Math.max(1e-3, exposure); this.sun.intensity = U.sunLevel.value; const way = boarding.way; let busy = false; for (const d of this.doors) { const want = d.e < 0 ? way.in : way.out; if (d.t !== +want) { d.t = want ? Math.min(1, d.t + dt / .35) : Math.max(0, d.t - dt / .35); busy = true; } d.solid.on = d.t < .7; const k = d.t * d.t * (3 - 2 * d.t); for (const l of d.leaves) l.g.rotation.y = l.side * k * 1.5 * (d.e < 0 ? -1 : 1) * -1; }
+    ex.value = Math.max(1e-3, exposure); this.sun.intensity = U.sunLevel.value; for (const s of this.socks) s.update(U.gale.value, U.blow.value); if (this.day !== U.dayLevel.value) { this.day = U.dayLevel.value; this.lit(); } const way = boarding.way; let busy = false; for (const d of this.doors) { const want = d.e < 0 ? way.in : way.out; if (d.t !== +want) { d.t = want ? Math.min(1, d.t + dt / .35) : Math.max(0, d.t - dt / .35); busy = true; } d.solid.on = d.t < .7; const k = d.t * d.t * (3 - 2 * d.t); for (const l of d.leaves) l.g.rotation.y = l.side * k * 1.5 * (d.e < 0 ? -1 : 1) * -1; }
     const scan = boarding.stage === 'scan', c = scan ? [1.3, .75, .1] : way.in || way.out ? [.08, .95, .28] : [1.1, .07, .05]; this.lamp.uniforms.c.value.setRGB(...c); const want = scan ? -1 + 2 * Math.min(1, boarding.t / 1.5) : way.out ? 1 : -1; this.spin = (this.spin ?? -1) + (want - (this.spin ?? -1)) * (1 - Math.exp(-dt * 12)); this.mast.g.rotation.y = this.spin * .62; if (scan) busy = true;
     for (const p of this.people) p.watch(dt, player.pos); return busy;
   }

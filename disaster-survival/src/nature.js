@@ -12,7 +12,7 @@ const WIND = `uniform float time, wind; vec2 sway(vec2 p, float k){ float a = si
 // A mask of where grass grows: white lawn, black under the house, paving and mulch.
 function lawnMask(world) {
   const S = 1024, x0 = -30, y0 = -34, size = 150, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = (a, b, d, e, v) => { g.fillStyle = v; g.fillRect((a - x0) / size * S, (d - y0) / size * S, (b - a) / size * S, (e - d) / size * S); }; g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); const k = '#000'; r(-30, 120, -40, P.lot.curb + .3, k); r(-30, 120, P.lot.walk0 - .1, P.lot.walk1 + .1, k); r(2.2, 19, -34, 0, k); r(18.8, 26.6, -7.8, -3.2, k); r(18.8, 43.4, -7.2, P.FRONT, k); r(18.8, 26.6, -7.8, 11, k); r(-3.8, 0, 2.8, P.D + .2, k); r(-.6, P.W + .6, -.6, P.D + .6, k); r(-4.8, -.5, 27, 31, k); r(P.porch.x0 - .5, P.porch.x1 + .5, P.D, P.porch.y1 + .5, k); r(P.lot.x0 - .2, P.lot.x0 + .3, P.lot.fence0, P.lot.y1, k); r(P.lot.x1 - .3, P.lot.x1 + .2, P.lot.fence0, P.lot.y1, k); r(P.lot.x0, P.lot.x1, P.lot.y1 - .3, P.lot.y1 + .2, k);
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; return { t, x0, y0, size };
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; const px = g.getImageData(0, 0, S, S).data; return { t, x0, y0, size, at: (x, y) => { const i = Math.floor((x - x0) / size * S), j = Math.floor((y - y0) / size * S); return i >= 0 && j >= 0 && i < S && j < S && px[(j * S + i) * 4] > 127; } };
 }
 function clump(n, w, h, spread, seg = 3) { // tapered curved blades
   const p = [], nor = [], c = [], ix = []; for (let i = 0; i < n; i++) { const a = R(0, 6.28), r = Math.sqrt(rnd()) * spread, bx = Math.cos(a) * r, bz = Math.sin(a) * r, t = R(0, 6.28), dx = Math.cos(t), dz = Math.sin(t), H = h * R(.55, 1.15), lean = H * R(.15, .75), W = w * R(.7, 1.2), v = R(.75, 1.2), base = p.length / 3; for (let j = 0; j <= seg; j++) { const s = j / seg, W2 = W * (1 - s * s * .9), y = H * s * (1 - .18 * s), off = lean * s * s; for (const q of j < seg ? [-1, 1] : [0]) { p.push(bx + dx * off - dz * W2 * q, y, bz + dz * off + dx * W2 * q); const nn = new THREE.Vector3(dx * .5, 1, dz * .5).normalize(); nor.push(nn.x, nn.y, nn.z); const k = v * (.42 + .75 * s); c.push(k * (1 + .25 * s * rnd()), k, k * .9); } } for (let j = 0; j < seg - 1; j++) { const b = base + j * 2; ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } const b = base + (seg - 1) * 2; ix.push(b, b + 1, b + 2); }
@@ -63,5 +63,5 @@ export function makeNature(scene, world, low) {
       tip(new THREE.Vector3(0, -.05, 0), new THREE.Vector3(.02, 1, .03).normalize(), 2.35 * s, .035 * s, 0); const bark = foliage(new THREE.MeshStandardMaterial({ map: A.tex.bark_c, normalMap: A.tex.bark_n, roughness: .95 }), .012, amb, .08); for (const t of tubes) add(t, bark); add(cards(L), mat(oakTex, amb, .012, .08, .05)); }
   }
   // merge-free but light: small counts, all static
-  return { near, plants: grown, update(cam) { cu.value.copy(cam.position); } };
+  return { near, plants: grown, lawn: mask.at, update(cam) { cu.value.copy(cam.position); } };
 }
