@@ -372,6 +372,8 @@ class Lesson(Screen):
         self.prompts.append(prompt)
         if schema is lesson.PLAN:
             return {"title": "Course", "intro": "big picture", "chapters": [{"first": 1, "title": "One", "goal": "g1"}, {"first": 3, "title": "Two", "goal": "g2"}]}, 0.5
+        if schema is lesson.LEVELS:
+            return {"parts": [{"first": 1, "title": "All of it", "text": "in short", "map": "x → y"}], "keys": [{"chapter": 1, "steps": [2]}, {"chapter": 2, "steps": [99]}]}, 0.125
         steps, piece = [], 0
         for l in prompt.partition("<trace>")[2].splitlines() or prompt.partition("<order>")[2].splitlines():
             if l.startswith("PIECE"):
@@ -424,7 +426,7 @@ class Lesson(Screen):
         t, _ = self.tour(run=False)
         self.assertIn("pk.b:Tool.__init__", {s["unit"] for s in t["steps"]})
         self.assertFalse(any(s.get("values") for s in t["steps"]))
-        self.assertIn("no real numbers", self.prompts[-1])
+        self.assertIn("no real numbers", self.prompts[-2])
 
     def test_chapters_keep_every_piece(self):
         ps = [("u", 1, [0] * 8)] * 7
@@ -435,8 +437,10 @@ class Lesson(Screen):
         self.tour()
         r = self.reader(h=50, w=160)
         show = lambda: "\n".join(r.win.text())
-        self.press(r, "t\n")
+        self.press(r, "t\n4\n")
         self.assertIn("big picture", show())
+        self.press(r, " ")
+        self.assertIn("x → y", show())
         self.press(r, " ")
         self.assertIn("a → b", show())
         self.press(r, " ")
@@ -512,7 +516,7 @@ class Lesson(Screen):
         self.n.add_tour({"title": "Before", "question": "q", "intro": "i", "steps": [{"unit": "pk.a:run", "line": 5, "head": "first", "text": "x", "data": "d1"}]})
         self.tour()
         r = self.reader()
-        self.press(r, "t\n")
+        self.press(r, "t\n\n")
         self.assertEqual(r.tour["title"], "Course")
         self.press(r, "tolder\n\n")
         self.assertEqual(r.tour["title"], "Before")
@@ -520,13 +524,95 @@ class Lesson(Screen):
     def test_every_step_in_every_size(self):
         t, _ = self.tour()
         for h, w in ((3, 20), (7, 52), (24, 80), (60, 220)):
+            for level in "1234":
+                r = self.reader(h=h, w=w)
+                self.press(r, f"t\n{level}\n")
+                self.assertEqual(r.level(), int(level))
+                for _ in range(400):
+                    if r.step == r.stops()[-1]:
+                        break
+                    self.press(r, " ")
+                self.assertEqual(r.step, r.stops()[-1])
+                for _ in range(400):
+                    self.press(r, "\x7f")
+                self.assertEqual(r.step, 0)
+
+    def test_depths(self):
+        t, _ = self.tour()
+        r = self.reader(h=50, w=160)
+        show = lambda: "\n".join(r.win.text())
+        self.press(r, "t\n1\n")
+        self.assertEqual([len(r.stops(n)) for n in (1, 2, 3, 4)], [2, 4, 6, len(t["steps"])])
+        for n in (1, 2, 3):
+            self.assertLessEqual(set(r.stops(n)), set(r.stops(n + 1)))
+        self.press(r, " ")
+        self.assertIn("+: its 2 chapters", show())
+        self.press(r, "+")                                                      # into the part
+        self.assertEqual((r.level(), t["steps"][r.step]["head"]), (2, "One"))
+        self.assertIn("At its end", show())
+        self.press(r, "+")
+        self.assertEqual((r.level(), t["steps"][r.step].get("key")), (3, True))
+        self.assertIn("later ━━▶", show())
+        key = r.step
+        self.press(r, "+")                                                      # what was left out on the way to that line
+        self.assertEqual((r.level(), t["steps"][r.step]["head"]), (4, "→ Into run"))
+        while r.step < key:
+            self.press(r, " ")
+        self.press(r, "+")
+        self.assertIn("deepest", r.msg)
+        self.press(r, "-")
+        self.assertEqual((r.level(), r.step), (3, key))
+        self.press(r, "--")
+        self.assertEqual((r.level(), t["steps"][r.step]["kind"]), (1, "part"))
+        self.assertEqual(ui.config()["depth"], 1)
+        u = self.p.units["pk.b:helper"]
+        r.go(u.file, u.start + 1)
+        self.press(r, ".")                                                      # a line that only the deepest level explains
+        self.assertEqual((r.level(), t["steps"][r.step]["unit"]), (4, "pk.b:helper"))
+
+    def test_nothing_is_cut_off(self):
+        for room in (12, 20, 33, 60, 200):
+            for l in ("", "x", "    y = f(" + ", ".join(f"argument_{i}" for i in range(30)) + ")", "        " + "z" * 150, " " * 40 + "deep = 1  # " + "word " * 20):
+                rows, move = ui.folds(l, room)
+                self.assertEqual("".join(l[a:b] for a, b in rows), l.rstrip())
+                for k, (a, b) in enumerate(rows):
+                    self.assertLessEqual(len(l[a:b].rstrip()) + (move if k else 0), room)
+        f = os.path.join(self.d, "src/pk/long.py")
+        words = [f"name_{i}" for i in range(40)]
+        with open(f, "w") as g:
+            g.write("def g(*a):\n    return len(a)\n\n\ndef f(n):\n" + "".join(f"    {q} = {i}\n" for i, q in enumerate(words)) + "    s = g(" + ", ".join(words) + ")\n    return s\n\n\nf(4)\n")
+        self.p = Project(self.d)
+        real, llm.ask_json, self.prompts, self.skip = llm.ask_json, self.ask, [], 0
+        try:
+            t, _ = lesson.make_tour(self.p, self.n, "q", ["pk.long:f"], run=f"python3 {f}")
+        finally:
+            llm.ask_json = real
+        for w, there in ((60, False), (72, True), (100, True), (160, True)):              # a diagram stands below the text before it gives way to the values
+            r = self.reader(h=60, w=w)
+            self.press(r, "t\n4\n  ")
+            self.assertEqual(r.tour["steps"][r.step]["kind"], "chapter")
+            r.tour["steps"][r.step]["pic"] = ["█" * 62]
+            r.draw()
+            self.assertEqual("█" * 62 in "\n".join(r.win.text()), there, w)
+        for h, w in ((40, 90), (40, 130), (60, 200)):
             r = self.reader(h=h, w=w)
-            self.press(r, "t\n")
-            for _ in range(400):
-                if r.step == len(t["steps"]) - 1:
+            self.press(r, "t\n4\n")
+            for _ in range(300):
+                s = t["steps"][r.step]
+                if s["kind"] == "line" and self.p.units[s["unit"]].start + s["line"] == 46:
                     break
                 self.press(r, " ")
-            self.assertEqual(r.step, len(t["steps"]) - 1)
+            top = "\n".join(r.win.text()[1:r.rows() + 1])
+            for q in words:
+                self.assertIn(q, top)
+            self.press(r, " ")
+            self.assertIn("→ Into g", "\n".join(r.win.text()))
+            got = "\n".join(r.win.text()[r.rows() + 1:])
+            while r.below:
+                self.press(r, " ")
+                got += "\n".join(r.win.text()[r.rows() + 1:])
+            for q in words:
+                self.assertIn(q, got)
 
     def test_pictures_fit(self):
         vals = [{"kind": "array", "type": "float64", "shape": [n], "min": 0.0, "max": 1e-9, "sum": 1.0, "at": list(range(min(n, 40))), "vals": [1e-9 * i for i in range(min(n, 40))]} for n in (1, 3, 8, 9, 40, 5000)]

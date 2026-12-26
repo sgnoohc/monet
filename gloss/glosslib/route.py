@@ -1,6 +1,7 @@
 """The way of a run between the steps of a tour: arrows, stops where it enters and leaves functions, lines that run again, and why lines are passed. All of it from the recording; Claude is not asked."""
 import ast
 import re
+import textwrap
 
 from . import pic
 
@@ -14,6 +15,34 @@ def short(id):
 def cut(text, n):
     text = re.sub(r"\s+", " ", text.strip())
     return text if len(text) <= n else text[:max(n - 1, 0)] + "…"
+
+
+def hang(head, text, w):
+    """Rows of a text after `head`, the later ones under its first."""
+    text = re.sub(r"\s+", " ", text.strip())
+    rows = textwrap.wrap(text, max(w - len(head), 12), break_on_hyphens=False) or [""]
+    return [(head if i == 0 else " " * len(head)) + l for i, l in enumerate(rows)]
+
+
+def picture(d, w, whole=False):
+    """The picture of a stop, at most w columns wide; `whole`: all rows of a long one."""
+    if d["kind"] == "enter":
+        return hang("", d["from"], w) + hang(f"  {d['at']}  ", d["src"], w) + ["   │ calls"] + hang("   └──▶ ", d["to"], w) + hang(f"        {d['line']}  ", d["def"], w)
+    if d["kind"] == "leave":
+        top, low = hang(f"  {d['at']}  ", d["src"], w - 6), hang(f"        {d['end'] or ''}  ", d["last"], w - 6)
+        name = hang("      ", d["from"], w - 6)
+        edge = max(len(l) for l in top + low + name) + 4
+        return hang("", d["to"], w) + top[:-1] + [top[-1] + "  ◀" + "─" * (edge - len(top[-1]) - 3) + "┐", " " * edge + "│"] + [l.ljust(edge) + "│" for l in name + low[:-1]] + [
+            low[-1] + "  " + "─" * (edge - len(low[-1]) - 2) + "┘"]
+    rows = d["rows"]
+    rows = rows if whole or len(rows) <= 15 else rows[:12] + [f"… {len(rows) - 14} more rows"] + rows[-2:]
+    out = []
+    for l in rows:
+        m = re.match(r"[\s│┌└]*(?:[↻→←·]\s)?", l)
+        lead = m.group(0)
+        got = textwrap.wrap(l[len(lead):], max(w - len(lead) - 2, 12), break_on_hyphens=False) or [""]
+        out += [lead + got[0]] + [re.sub("[^│ ]", " ", lead) + "  " + q for q in got[1:]]
+    return out
 
 
 def branches(f):
@@ -172,7 +201,8 @@ class Way:
             a, b = self.who(*old)[0], name
             s["arrow"].update(unit=old[0], line=old[1] - self.p.units[old[0]].start)
             s["text"] = f"Line {old[1]} of {a} calls {b}. The run stops there for now and goes on in {b}." + (f"\n{about}" if about else "") + ("\nThis is what it is given:" if vals else "\nIt is given nothing.")
-            s["pic"] = [cut(a, WIDE), f"  {old[1]}  {self.src(*old, WIDE - 8)}", "   │ calls", (f"   └──▶ {b}" + (f"   in {u.file.rel}" if self.p.units[old[0]].file is not u.file else ""))[:WIDE], f"        {line}  {self.src(unit, line, WIDE - 14)}"]
+            s["draw"] = {"kind": "enter", "from": a, "at": old[1], "src": self.src(*old, 2000), "to": b + (f"   in {u.file.rel}" if self.p.units[old[0]].file is not u.file else ""), "line": line, "def": self.src(unit, line, 2000)}
+            s["pic"] = picture(s["draw"], WIDE)
         else:
             s["text"], s["pic"] = f"The run starts here." + (f"\n{about}" if about else ""), []
         return s
@@ -198,9 +228,8 @@ class Way:
                  arrow={"kind": "return", "unit": gone, "line": (end or self.define(gone)) - self.p.units[gone].start})
         s["text"] = f"{name} is done, and line {line} of {home} was waiting for it." + (" That line can now finish." if whole else " The line is not finished: it calls another function next.") + (
             "\nThis is what it has now:" if vals else "\nNothing comes back from it.")
-        top, low = f"  {line}  {self.src(key[0], line, WIDE - 14)}  ", f"        {end or ''}  {self.src(gone, end, WIDE - 20) if end else ''}  "
-        edge = min(max(len(top), len(low), len(name) + 9) + 2, WIDE - 1)
-        s["pic"] = [cut(home, WIDE), top + "◀" + "─" * (edge - len(top) - 1) + "┐", " " * edge + "│", f"      {cut(name, edge - 8)}".ljust(edge) + "│", low + "─" * (edge - len(low)) + "┘"]
+        s["draw"] = {"kind": "leave", "to": home, "at": line, "src": self.src(key[0], line, 2000), "from": name, "end": end, "last": self.src(gone, end, 2000) if end else ""}
+        s["pic"] = picture(s["draw"], WIDE)
         return s
 
     def again(self, i, to):
@@ -243,8 +272,8 @@ class Way:
             s["text"] = f"In {short(unit)}: line{'s' if len(set(mine)) > 1 else ''} {spans(mine)}.\nThey do run, but they do not matter for the question of this tour, so it goes past them. The picture says which they are."
         else:
             s["text"] = text if total == 1 else text + f"\nAll of these lines were explained before, so the tour does not stop at each: {total} lines run here, in the order of the picture."
-        way = paint(fold([(k, cut(self.who(u[0], ls[0])[0], 30), d, spans(ls)) for k, u, d, ls in rows]))
-        s["pic"] = [l if len(l) <= WIDE else l[:WIDE - 1] + "…" for l in (way if len(way) <= 15 else way[:12] + [f"… {len(way) - 14} more rows"] + way[-2:])]
+        s["draw"] = {"kind": "way", "rows": paint(fold([(k, self.who(u[0], ls[0])[0], d, spans(ls)) for k, u, d, ls in rows]))}
+        s["pic"] = picture(s["draw"], WIDE)
         return s
 
     def node(self, f, line):

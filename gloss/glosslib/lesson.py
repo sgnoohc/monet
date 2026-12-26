@@ -29,6 +29,10 @@ CHAPTER = {"type": "object", "required": ["opening", "map", "steps", "recap"], "
     "properties": {"piece": {"type": "integer"}, "start": {"type": "integer"}, "end": {"type": "integer"}, "head": TEXT, "text": TEXT, "picture": TEXT, "why": TEXT, "question": TEXT, "answer": TEXT,
                    "terms": {"type": "array", "items": {"type": "object", "required": ["word", "meaning"], "properties": {"word": TEXT, "meaning": TEXT}}}}}}}}
 
+LEVELS = {"type": "object", "required": ["parts", "keys"], "properties": {
+    "parts": {"type": "array", "items": {"type": "object", "required": ["first", "title", "text", "map"], "properties": {"first": {"type": "integer"}, "title": TEXT, "text": TEXT, "map": TEXT}}},
+    "keys": {"type": "array", "items": {"type": "object", "required": ["chapter", "steps"], "properties": {"chapter": {"type": "integer"}, "steps": {"type": "array", "items": {"type": "integer"}}}}}}}
+
 TEACH = f"""You are teaching, one to one. The student is a physicist who programs well but did not write this code and is not at home in machine learning or in its tricks with arrays. They want to
 see what every line does to the data. They told us what helps them: small steps, real numbers, pictures, and every new word explained when it first comes up. They get lost when a text jumps ahead,
 uses a word before it is explained, or calls a number by a name that they have not met.
@@ -337,7 +341,65 @@ Diagrams are plain text, at most {PIC} characters wide and 14 lines high, with r
 count them so that boxes close and columns line up."""
 
 
+def levels_prompt(p, t):
+    n, show = len(t["chapters"]), []
+    for k, c in enumerate(t["chapters"]):
+        mine = [s for s in t["steps"] if s["chapter"] == k]
+        page = next((s for s in mine if s["kind"] == "chapter"), None)
+        lines = [s for s in mine if s["kind"] == "line"]
+        show.append(f"CHAPTER {k + 1}: {c['title']}. {c['goal']}\n{page['text'] if page else ''}\n" + "\n".join(
+            f"  {i}. {s['unit'].partition(':')[2]}: {s['head']}. {s['text'][:170]}" + (f"  [{s['data'][:110]}]" if s["data"] else "") for i, s in enumerate(lines, 1)) + f"\nAt its end: {next((s['recap'] for s in lines if s.get('recap')), '')}")
+    return f"""<about_the_project>
+{llm.about(p, 3000)}
+</about_the_project>
+
+<course title="{t['title']}" command="{t['run']}">
+{t['intro']}
+
+{(chr(10) * 2).join(show)}
+</course>
+
+{TEACH}
+
+This course explains every line of a run. Not everybody wants to go that deep, so it gets shorter versions.
+1. parts: the version for someone who reads only this. Put neighbouring chapters together into {"3 to 5" if n < 15 else "6 to 9"} parts, each one a stage of the run that can be named in everyday words. first: the number of its first chapter; a
+   part goes on up to the next one's first chapter, and the first part starts at 1. Weight them by what matters for the question "{t['question']}", not by the number of chapters: bookkeeping goes together.
+   title: 2 to 6 words. text: 4 to 7 short sentences: what goes in, what is done with it and why, what comes out, with the real numbers of this run. It must be clear without the chapters: do not
+   mention chapters or line numbers, and explain each technical word. map: a diagram of the part, the data from one form to the next, with real values: at most {PIC} characters wide and 14 lines high,
+   plain text from letters, numbers, spaces and ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼ → ← ↑ ↓ ▼ ▲ █ ▓ ▒ ░ ■ □ ● ○.
+2. keys: for every chapter, the numbers of its 1 to 4 steps where its aim is reached: the lines that someone must have seen to know how it works. Not the bookkeeping, checks and imports around them.
+   Someone who sees only these steps should be able to follow the data through the whole run. A chapter that is all bookkeeping gets 1."""
+
+
 # --------------------------------------------------------------------------------------------------------------------- work
+def levels(p, t, model=None):
+    """Give a tour its shorter versions: pages of kind "part", and `key` on the lines that matter most -> dollars."""
+    o, usd = llm.ask_json(levels_prompt(p, t), LEVELS, model)
+    n = len(t["chapters"])
+    steps = [s for s in t["steps"] if s["kind"] != "part"]
+    for s in steps:
+        s.pop("key", None)
+    for k in range(n):
+        lines = [s for s in steps if s["kind"] == "line" and s["chapter"] == k]
+        want = {i for q in o["keys"] if q["chapter"] == k + 1 for i in q["steps"] if 1 <= i <= len(lines)}
+        for i in want or ({1} if lines else ()):
+            lines[i - 1]["key"] = True
+    parts = {}
+    for q in o["parts"]:
+        parts.setdefault(min(max(int(q["first"]), 1), n), q)
+    first, out = min(parts, default=1), []
+    if first != 1:
+        parts[1] = parts.pop(first)
+    order = sorted(parts)
+    for s in steps:
+        if s["kind"] == "chapter" and s["chapter"] + 1 in parts:
+            q = parts[s["chapter"] + 1]
+            out.append(dict({k: v for k, v in s.items() if k != "key"}, kind="part", part=order.index(s["chapter"] + 1), head=q["title"], text=q["text"], pic=drawing(q["map"]), data=""))
+        out.append(s)
+    t["steps"], t["parts"] = out, [parts[i]["title"] for i in order]
+    return usd
+
+
 def drawing(text):
     rows = [r.rstrip().replace("\t", "    ") for r in str(text or "").strip("\n").split("\n")]
     rows = [r for r in rows if not r.startswith("```")]
@@ -446,5 +508,10 @@ def make_tour(p, notes, question, starts, model=None, run=None, jobs=6, say=lamb
     steps.insert(0, dict(next(s for s in steps if s["kind"] == "chapter"), kind="start", head="The whole run", text=plan["intro"], data=run or "not run", pic=[]))
     t = {"title": plan["title"], "question": question, "intro": plan["intro"], "run": run or "", "chapters": [{q: c[q] for q in ("title", "goal")} for c in plan["chapters"]],
          "idle": idle, "hashes": {i: p.units[i].hash for i in {s["unit"] for s in steps}}, "steps": steps, "when": time.strftime("%Y-%m-%d %H:%M")}
+    say("Claude writes the shorter versions ...")
+    try:
+        usd += levels(p, t, model)
+    except llm.ClaudeError as e:
+        say(f"  no shorter versions: {e}")
     notes.add_tour(t)
     return t, usd

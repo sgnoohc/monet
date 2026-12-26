@@ -68,6 +68,20 @@ gloss tour ~/work/mypackage --from train --question "Where do the random numbers
 Claude groups them into chapters and explains them, and can leave none out; a line that it gives no explanation for says so. Take a small case, and run it where the program may run (on a cluster:
 in a job, `srun ... gloss tour ...`). A line taken again in a loop shows its values in the next rounds too.
 
+**You choose how deep to go** when you start a tour, and change it on the way with `+` and `-`:
+
+| depth | |
+|---|---|
+| 1 The big picture | the stages of the run, in everyday words |
+| 2 Chapters | what each piece of the code achieves, and where it gets to |
+| 3 Key lines | also the few lines in each chapter that do the work |
+| 4 Every line | everything that ran, with every way in, out and around |
+
+Each level has all the stops of the one before it. `+` goes deeper at the same place: into a part or a chapter, or, on a line, to the steps that were left out on the way to it. `-` goes back out. The
+lower edge of the box says what `+` would show, and the upper edge says `14 steps later` where the level leaves something out. gloss remembers the depth.
+
+Long lines of code go on in the next row, and the box uses the width of the window. A diagram that Claude drew has a fixed width: in a window too narrow for it, the recorded values stand in its place.
+
 On a tour the window has two parts. At the top is the code, dimmed except for the line that the step is about (`▶`). Under it is **one box, and it is all there is to read:** what the line does, and a
 diagram of what happens to the data. Space goes on. Everything else is kept back: `x` shows the recorded values (drawn from the recording, not by Claude), why the line is there, new words, a question
 with its answer, and where the chapter has got to; the lower edge of the box says what there is. `s` puts the box beside the code instead. The box stays while you move around in the code: Space
@@ -87,7 +101,7 @@ Between the lines that it explains, a tour follows the run literally. An arrow b
 
 These stops come from the recording alone. Every line that the run took is either explained or inside such a stop. Not in it: what runs while a file is imported, and code outside the project.
 
-A tour asks Claude once per chapter. For bibim, one decay is about 530 different statements (8,000 with the repeats) in 48 chapters: 7 minutes, and 11 dollars at list price. If the code changes, the tour says so at the steps concerned; make it again with the same command.
+A tour asks Claude once per chapter. For bibim, one decay is about 530 different statements (8,000 with the repeats) in 49 chapters: 7 minutes, and 11 dollars at list price. One more request writes the big picture and picks the key lines. If the code changes, the tour says so at the steps concerned; make it again with the same command.
 
 ## What comes from where
 
