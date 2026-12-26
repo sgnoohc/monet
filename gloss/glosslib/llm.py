@@ -1,4 +1,4 @@
-"""Claude, through the `claude` command: explanations and tours as JSON, questions as a stream of text.
+"""Claude, through the `claude` command: explanations as JSON (tours: lesson.py), questions as a stream of text.
 
 It never gets more than reading: explaining runs without any tool, questions may read files of the project folder and nothing else.
 """
@@ -24,10 +24,6 @@ UNITS = {"type": "object", "required": ["units"], "properties": {"units": {"type
     "blocks": {"type": "array", "items": {"type": "object", "required": ["start", "title", "text"], "properties": {
         "start": {"type": "integer"}, "title": {"type": "string"}, "text": {"type": "string"}, "in": FLOW, "out": FLOW, "watch": {"type": "string"},
         "goes_to": {"type": "array", "items": {"type": "string"}}}}}}}}}}
-TOUR = {"type": "object", "required": ["title", "intro", "steps"], "properties": {"title": {"type": "string"}, "intro": {"type": "string"}, "steps": {"type": "array", "items": {
-    "type": "object", "required": ["unit", "line", "head", "text", "data"], "properties": {"unit": {"type": "string"}, "line": {"type": "integer"}, "head": {"type": "string"},
-                                                                                    "text": {"type": "string"}, "data": {"type": "string"}}}}}}
-
 
 class ClaudeError(RuntimeError):
     pass
@@ -112,45 +108,6 @@ For each unit:
   calls or hands over to, above all those that are hard to see (calls through an attribute, __call__, callbacks, threads)."""
 
 
-def tour_prompt(p, notes, question, starts, units):
-    show = []
-    for i in units:
-        u, n = p.units[i], notes.get(p.units[i])
-        if n is None:
-            show.append(f"## {i}  ({u.file.rel}, lines {u.start}-{u.end}) {u.doc}")
-            continue
-        show.append(f"## {i}  ({u.file.rel}, lines {u.start}-{u.end}): {n['summary']}\n" + "\n".join(
-            f"   {u.start + b['start']}-{u.start + b['end']}: {b['title']}" + (f"  -> {', '.join(b['goes_to'])}" if b["goes_to"] else "") for b in n["blocks"]))
-    code, room = [], 4000                       # lines of source that go along, nearest to the start first
-    for i in units:
-        u = p.units[i]
-        room -= u.end - u.start + 1
-        if room < 0:
-            break
-        code.append(f"<code unit=\"{i}\">\n{numbered(u.file, u.start, u.end)}\n</code>")
-    code = "\n\n".join(code)
-    return f"""<about_the_project>
-{about(p, 3000)}
-</about_the_project>
-
-<units>
-{chr(10).join(show)}
-</units>
-
-{code}
-
-Make a guided tour through this code that answers: {question}
-It starts at: {', '.join(starts)}
-
-The steps follow the order in which things happen when the program runs, going into a function where that matters and coming back out, as a debugger would, but stopping only where the reader learns
-something: 10 to 25 steps. The same function may come up several times at different lines. For each step:
-- unit: an id from the list; line: the line number (as shown) where the reader should look, inside that unit.
-- head: 3 to 8 words. text: 2 to 5 sentences: what happens here at this moment of the run, and how we got here from the step before.
-- data: the state of the data at this moment, one item per line, in the form `name [shape] meaning`, only what matters for the story. Follow one small example through the whole tour if that helps; you
-  have not run the code, so say in the intro that its numbers are made up.
-title: a few words. intro: 2 or 3 sentences on what the tour shows."""
-
-
 # --------------------------------------------------------------------------------------------------------------------- work
 def batches(units, size=230):
     """Units of one file, in groups of about `size` lines."""
@@ -175,21 +132,6 @@ def explain(p, notes, f, units, model=None):
             notes.save(u, raw)
             done.append(u)
     return done, usd
-
-
-def make_tour(p, notes, question, starts, model=None):
-    units = p.reach(starts, notes.links())[:140]
-    o, usd = ask_json(tour_prompt(p, notes, question, starts, units), TOUR, model)
-    steps = []
-    for s in o["steps"]:
-        u = p.units.get(s["unit"])
-        if u is not None:
-            steps.append({"unit": u.id, "line": min(max(int(s["line"]), u.start), u.end) - u.start, "head": s["head"], "text": s["text"], "data": s["data"]})
-    if not steps:
-        raise ClaudeError("the tour that came back had no usable step")
-    t = {"title": o["title"], "question": question, "intro": o["intro"], "steps": steps, "when": time.strftime("%Y-%m-%d %H:%M")}
-    notes.add_tour(t)
-    return t, usd
 
 
 class Question(threading.Thread):

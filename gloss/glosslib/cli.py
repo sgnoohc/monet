@@ -5,7 +5,7 @@ import os
 import sys
 import time
 
-from . import llm
+from . import lesson, llm
 from .index import Project
 from .notes import Notes
 
@@ -26,11 +26,15 @@ def main(argv=None):
         ap.add_argument("--at", metavar="NAME", help="open at this function, file:line, or part of a name")
     if name == "build":
         ap.add_argument("--from", dest="start", action="append", metavar="NAME", help="only what runs after this function (may be repeated), and a tour of it")
+        ap.add_argument("--run", metavar="COMMAND", help="for the tour: run this, and show the values that its lines really had")
         ap.add_argument("--file", action="append", metavar="PART", help="only files with this in their path (may be repeated)")
         ap.add_argument("--jobs", type=int, default=3, help="questions to Claude at the same time (default 3)")
         ap.add_argument("--dry-run", action="store_true", help="only list what would be explained")
     if name == "tour":
-        ap.add_argument("--from", dest="start", action="append", required=True, metavar="NAME", help="where it starts"), ap.add_argument("--question", metavar="TEXT", help="what the tour should answer")
+        ap.add_argument("--from", dest="start", action="append", required=True, metavar="NAME", help="where it starts")
+        ap.add_argument("--question", metavar="TEXT", help="what the tour should answer")
+        ap.add_argument("--run", metavar="COMMAND", help="run this first, e.g. \"python3 train.py --small\", and show the values that its lines really had")
+        ap.add_argument("--jobs", type=int, default=6, help="chapters written at the same time (default 6)")
     a = ap.parse_args(argv)
     if not os.path.exists(a.path):
         ap.error(f"no such file or folder: {a.path}")
@@ -43,9 +47,13 @@ def main(argv=None):
 DESCRIPTION = {
     "read": "Read a Python project with explanations beside the code. Press H inside for the keys.",
     "build": "Let Claude explain the code: every function, block by block. Only what is new or changed; safe to stop and start again.",
-    "tour": "Let Claude make a guided tour: the steps in which the code runs, from a starting function.",
+    "tour": "Let Claude make a guided tour: the program's run from a starting function, in chapters, line by line, with pictures.",
     "status": "How much of each file is explained and reviewed.", "todo": "Your remarks, as a Markdown list."}
 HELP = "also: gloss build PATH, gloss tour PATH --from NAME, gloss status PATH, gloss todo PATH (each with --help)"
+
+
+def say(text):
+    print(text, flush=True)
 
 
 def one(p, text):
@@ -102,7 +110,7 @@ def build(a, p, notes):
             break
     for s in starts:
         if not any(t["steps"] and t["steps"][0]["unit"] == s for t in notes.tours) and not failed:
-            t, c = llm.make_tour(p, notes, f"What happens, step by step, when {s} runs?", [s], a.model)
+            t, c = lesson.make_tour(p, notes, f"What happens, step by step, when {s} runs?", [s], a.model, a.run, a.jobs, say)
             usd += c
             print(f"tour: {t['title']} ({len(t['steps'])} steps)")
     print(f"done in {time.time() - t0:.0f} s, {usd:.2f} dollars at list price (with a subscription it counts toward your usage limits instead)" + (f"; {len(failed)} questions failed, run it again" if failed else ""))
@@ -111,8 +119,11 @@ def build(a, p, notes):
 
 def tour(a, p, notes):
     s = [one(p, t) for t in a.start]
-    t, usd = llm.make_tour(p, notes, a.question or f"What happens, step by step, when {s[0]} runs?", s, a.model)
-    print(f"{t['title']}: {len(t['steps'])} steps\n{t['intro']}")
+    try:
+        t, usd = lesson.make_tour(p, notes, a.question or f"What happens, step by step, when {s[0]} runs?", s, a.model, a.run, a.jobs, say)
+    except llm.ClaudeError as e:
+        sys.exit(f"gloss: {e}")
+    print(f"{t['title']}: {len(t['chapters'])} chapters, {len(t['steps'])} steps, {usd:.2f} dollars at list price\n{t['intro']}")
     return 0
 
 

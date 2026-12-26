@@ -1,7 +1,7 @@
 """What gloss knows about a project beyond the code: explanations, tours, questions, review marks. All in <project>/.gloss, which git ignores.
 
 notes/<module>.json   {unit id: {"hash", "summary", "why", "in", "out", "blocks": [...]}}; block lines count from the unit's first line (0)
-tours.json            [{"title", "question", "intro", "steps": [{"unit", "line", "head", "text", "data"}]}]; line as above
+tours.json            [{"title", "question", "intro", "run", "chapters", "hashes", "steps": [{"unit", "line", "end", "kind", "head", "text", "pic", "values", ...}]}]; line as above, the rest: lesson.py
 marks.json            {"unit id|first line of the block": {"state", "remark", "hash", "when", "code"}}
 asks.jsonl            one question and its answer per line
 """

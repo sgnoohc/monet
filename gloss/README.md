@@ -26,16 +26,23 @@ In the reader, `E` explains the function you are in. `--dry-run` lists what woul
 
 | | |
 |---|---|
-| `j k h l w b 0 $ gg G 12G Ctrl-d Ctrl-u zz / n N` | as in vim |
+| `j k h l w b 0 $ gg G 12G Ctrl-d Ctrl-u zz / n N * #` | as in vim |
+| `S` | search a keyword in all code and all explanations: a list of the hits, Enter goes there, then `n` `N` jump from hit to hit across files. `S` again: the list; Esc: done |
+| `g*` | the same for the word under the cursor |
+| `,` Space | highlighting off, until the next search or `n` (also `:noh`). Another leader: `"leader"` in `~/.config/gloss.json` |
 | `]` `[` and `}` `{` | next, previous block; next, previous function |
 | `gd` or Enter | go into the function under the cursor (`)` `(`: next, previous call) |
 | `gr` | who calls this function |
 | `Ctrl-o` Tab | back, forward |
-| `t`, then Space and Backspace | a guided tour, step by step; `T` leaves it and comes back |
+| `t`, then Space and Backspace | a guided tour, line by line (below); `T` leaves it and comes back |
+| `c` `.` `x` `s` | in a tour: its chapters; the step that teaches the cursor's line; more about this step; the box under or beside the code |
 | `f` | how the data changes: along the tour, or along the way you came |
 | `?` | ask Claude about this block; again to ask further. `A`: earlier questions here |
 | `mu` `mx` `mm` | block understood; to fix, with a remark; clear. `U`: next block without a mark |
-| `p` `e` `o` | find a function, a file, a function of this file |
+| `e` | the files by folder, beside the code, which shows the one you are on: arrows move, typing narrows, Enter opens, Esc goes back. `3/18`: blocks understood, `✗`: some to fix, `-`: not explained |
+| `gt` `gT` | next, previous file |
+| `Ctrl-^` | the file you were in before; again: back. A file opens where you left it |
+| `p` `o` | find a function; a function of this file |
 | `s` `<` `>` | swap the sides, change their widths (remembered in `~/.config/gloss.json`) |
 | `H` `:q` | all keys; quit |
 
@@ -46,17 +53,37 @@ In the margin of the code: `·` a block starts, `✓` understood, `✗` to fix, 
 ```bash
 gloss status ~/work/mypackage        # explained and understood, file by file
 gloss todo ~/work/mypackage          # your remarks as a Markdown list
-gloss tour ~/work/mypackage --from train --question "Where do the random numbers come from?"
 ```
+
+## Tours
+
+A tour teaches one run of the program, line by line, with the values that the variables really had:
+
+```bash
+gloss tour ~/work/mypackage --from train --run "python3 train.py --small"      # or a command that the project's pyproject.toml defines
+gloss tour ~/work/mypackage --from train --question "Where do the random numbers come from?"      # without running it: no real values
+```
+
+`--run` runs the command once and writes down what each line does. **The recording decides what the tour contains:** every statement after `--from` that ran, once, in the order in which it ran first.
+Claude groups them into chapters and explains them, and can leave none out; a line that it gives no explanation for says so. Take a small case, and run it where the program may run (on a cluster:
+in a job, `srun ... gloss tour ...`). A line taken again in a loop shows its values in the next rounds too.
+
+On a tour the window has two parts. At the top is the code, dimmed except for the line that the step is about (`▶`). Under it is **one box, and it is all there is to read:** what the line does, and a
+diagram of what happens to the data. Space goes on. Everything else is kept back: `x` shows the recorded values (drawn from the recording, not by Claude), why the line is there, new words, a question
+with its answer, and where the chapter has got to; the lower edge of the box says what there is. `s` puts the box beside the code instead. The box stays while you move around in the code: Space
+goes back to the step, and `.` goes to the step of the line that you are on. Lines that the tour does not teach did not run.
+
+A tour asks Claude once per chapter. For bibim, one decay is about 530 statements in 48 chapters: 7 minutes, and 11 dollars at list price. If the code changes, the tour says so at the steps concerned; make it again with the same command.
 
 ## What comes from where
 
 - **Structure** (functions, calls, callers) comes from Python's own parser. A call on an object whose class the parser cannot know is found by the method's name; if there are several, you choose.
 - **Explanations** come from Claude, and can be wrong. The code is what counts.
 - Everything is kept in `.gloss/` in the project, which git ignores. Delete `.gloss/.gitignore` to keep it in git.
-- **What Claude gets:** `build` sends the source files that it explains and the start of the README, and gives Claude no tools. For a question, Claude may also read and search files of the project
+- **What Claude gets:** `build` sends the source files that it explains and the start of the README, and gives Claude no tools. `tour --run` also sends the recorded values: the first numbers of
+  arrays, and strings up to 80 characters. Do not record a run on data that must stay private. For a question, Claude may also read and search files of the project
   folder. It cannot change anything, run anything, or read elsewhere.
 
 ## Files
 
-`glosslib/index.py` parser · `notes.py` storage · `llm.py` Claude · `ui.py` reader · `style.py` colours · `cli.py` commands · `test_gloss.py` tests: `python3 test_gloss.py`
+`glosslib/index.py` parser · `notes.py` storage · `llm.py` Claude · `lesson.py` tours · `record.py` runs a program and writes down its values · `pic.py` draws them · `ui.py` reader · `style.py` colours · `cli.py` commands · `test_gloss.py` tests: `python3 test_gloss.py`

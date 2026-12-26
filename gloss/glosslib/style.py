@@ -11,7 +11,7 @@ COLOURS = {                                     # name: (colour of 256, colour o
     "def": (180, curses.COLOR_YELLOW, curses.A_BOLD), "builtin": (139, curses.COLOR_MAGENTA, 0), "link": (74, curses.COLOR_CYAN, curses.A_UNDERLINE), "lineno": (240, -1, curses.A_DIM),
     "bar": (180, curses.COLOR_YELLOW, curses.A_BOLD), "rule": (238, -1, curses.A_DIM), "title": (180, curses.COLOR_YELLOW, curses.A_BOLD), "text": (252, -1, 0), "dim": (244, -1, curses.A_DIM),
     "in": (74, curses.COLOR_CYAN, curses.A_BOLD), "out": (107, curses.COLOR_GREEN, curses.A_BOLD), "watch": (173, curses.COLOR_RED, curses.A_BOLD), "ok": (107, curses.COLOR_GREEN, curses.A_BOLD),
-    "fix": (167, curses.COLOR_RED, curses.A_BOLD), "tour": (139, curses.COLOR_MAGENTA, curses.A_BOLD), "status": (-1, -1, curses.A_REVERSE), "found": (-1, -1, curses.A_REVERSE)}
+    "fix": (167, curses.COLOR_RED, curses.A_BOLD), "pic": (152, curses.COLOR_CYAN, 0), "tour": (139, curses.COLOR_MAGENTA, curses.A_BOLD), "status": (-1, -1, curses.A_REVERSE), "found": (-1, -1, curses.A_REVERSE)}
 BUILTINS = {n for n in dir(builtins) if not n.startswith("_")} | {"self", "cls"}
 
 

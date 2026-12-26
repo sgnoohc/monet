@@ -9,7 +9,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glosslib import llm, ui  # noqa: E402
+from glosslib import lesson, llm, pic, ui  # noqa: E402
 from glosslib.index import Project  # noqa: E402
 from glosslib.notes import Notes  # noqa: E402
 
@@ -190,7 +190,7 @@ class Window:
         return ["".join(self.cells.get((y, x), " ") for x in range(self.w)) for y in range(self.h)]
 
 
-class Reader(Base):
+class Screen(Base):
     def setUp(self):
         super().setUp()
         ui.curses.curs_set = lambda v: None
@@ -206,7 +206,7 @@ class Reader(Base):
     def reader(self, keys="", h=24, w=120):
         r = ui.Reader(Window(h, w, list(keys)), self.p, self.n, None)
         r.go(self.p.modules["pk.a"], 9)
-        r.back = []
+        r.back, r.places, r.other = [], {}, None
         return r
 
     def press(self, r, keys):
@@ -216,6 +216,8 @@ class Reader(Base):
             r.act(k, 1, False)
             r.draw()
 
+
+class Reader(Screen):
     def test_note_is_level_with_its_block(self):
         for side in ("left", "right"):
             r = self.reader()
@@ -229,7 +231,7 @@ class Reader(Base):
             r = self.reader(h=h, w=w)
             r.draw()
             for k in ["j", "k", "w", "b", "$", "0", "^", "\x04", "\x15", "\x06", "\x02", "G", "gg", "zz", "zt", "zb", "M", "L", "]", "[", "}", "{", ")", "(", "\n", "\x0f", "\t", "''", "n", "N", " ", "T", "f",
-                      "J", "K", "f", "s", "<", ">", "i", "U", "mu", "mm", "A", "gr\x1b", "gd\x1b", "p\x1b", "o\x1b", "e\x1b", "t\x1b", "Hq", "/run\n", "q", ":3\n", ":e b.py\n", ":nonsense\n", "mxbad\n"]:
+                      "J", "K", "f", "s", "<", ">", "i", "U", "mu", "mm", "A", "gr\x1b", "gd\x1b", "p\x1b", "o\x1b", "e\x1b", "eb\x0e\x0e\x04\x10\x7f\n", "gt", "gT", "\x1e", "t\x1b", "Hq", "/run\n", "q", ":3\n", ":e b.py\n", ":nonsense\n", "mxbad\n", "Shelper\n\n", "n", "N", "S\x1b", "\x1b", "*", "#", "g*\x1b", ", ", ",x", ":noh\n", ":grep Tool\n\x1b", "\x1b", "S(\n\x1b", "\x1b", "Snowhere at all\n"]:
                 self.press(r, k)
 
     def test_follow_and_back(self):
@@ -239,6 +241,94 @@ class Reader(Base):
         self.assertEqual((r.f.module, r.unit.name), ("pk.b", "Tool.__init__"))
         self.press(r, "\x0f")
         self.assertIn("t = T(x)", r.f.lines[r.y])
+
+    def test_files(self):
+        r = self.reader(w=160)
+        r.y, r.x, there = 12, 4, (self.p.modules["pk.a"], 12, 4)
+        DOWN, UP = ui.curses.KEY_DOWN, ui.curses.KEY_UP
+        screens, draw = [], r.win.refresh
+        r.win.refresh = lambda: (screens.append("\n".join(r.win.text())), draw())
+        self.press(r, ["e", DOWN, "\x1b"])             # b.py is shown beside the list, and Esc undoes it
+        shown = next(s for s in screens if "class Tool" in s)
+        self.assertIn("src/pk/", shown)
+        self.assertIn("broken.py", shown)
+        self.assertEqual(((r.f, r.y, r.x), r.back, r.other, r.panel), (there, [], None, 0))
+        self.press(r, ["e", DOWN, UP, DOWN, "\n"])
+        self.assertEqual((r.f.module, r.line, len(r.back)), ("pk.b", 1, 1))
+        self.press(r, "\x0f")
+        self.assertEqual((r.f, r.y, r.x), there)
+        self.press(r, "ebroken\n")
+        self.assertEqual(r.f.module, "pk.broken")
+        self.press(r, "enothing like it\n")            # an empty list: nothing happens
+        self.assertEqual((r.f.module, r.panel), ("pk.broken", 0))
+
+    def test_next_file_and_the_one_before(self):
+        r = self.reader()
+        self.press(r, "\x1e")
+        self.assertEqual(r.f.module, "pk.a")
+        r.y, r.x = 12, 4
+        self.press(r, "gt")
+        self.assertEqual((r.f.module, r.y), ("pk.b", 0))
+        r.y = 7
+        self.press(r, "\x1e")
+        self.assertEqual((r.f.module, r.y, r.x), ("pk.a", 12, 4))
+        self.press(r, "\x1e")
+        self.assertEqual((r.f.module, r.y), ("pk.b", 7))
+        self.press(r, "gT")
+        self.assertEqual((r.f.module, r.y), ("pk.a", 12))
+        seen = []
+        for _ in self.p.files:
+            self.press(r, "gt")
+            seen.append(r.f)
+        self.assertEqual((len(set(seen)), r.f.module), (len(self.p.files), "pk.a"))
+
+    def test_search_everywhere(self):
+        r = self.reader()
+        self.press(r, "Shelper\n\n")                    # the first hit is in this file
+        self.assertEqual({h[3] for h in r.hits}, {"code"})
+        self.assertEqual((r.f.module, "helper" in r.f.lines[r.y]), ("pk.a", True))
+        seen = {(r.f.module, r.line)}
+        for _ in range(len(r.hits) - 1):
+            self.press(r, "n")
+            seen.add((r.f.module, r.line))
+        self.assertEqual(len(seen), len(r.hits))
+        self.assertIn("pk.b", {m for m, _ in seen})
+        self.press(r, "n")                               # around
+        self.assertEqual(r.hit, 0)
+        self.press(r, "\x1b")
+        self.assertEqual((r.hits, r.pattern), ([], ""))
+        self.press(r, "Swords\n\n")                      # only the explanations have this word
+        self.assertEqual({h[3] for h in r.hits}, {"note"})
+        self.assertEqual(r.line, r.block()[0])
+        self.press(r, "\x0f")
+        self.press(r, "\x1b")
+        self.press(r, "SHELPER\n")                       # capitals count
+        self.assertEqual(r.hits, [])
+
+    def test_star(self):
+        r = self.reader()
+        r.go(r.f, next(i for i, l in enumerate(r.f.lines, 1) if l.strip() == "helper(x)"), 4)
+        spots = [(i, m.start()) for i, l in enumerate(r.f.lines) for m in ui.re.finditer(r"\bhelper\b", l)]
+        at = spots.index((r.y, r.x))
+        for keys, d in (("*", 1), ("n", 1), ("N", -1), ("N", -1), ("#", -1), ("n", -1), ("N", 1)):
+            self.press(r, keys)
+            at = (at + d) % len(spots)
+            self.assertEqual((r.y, r.x), spots[at], keys)
+        r.go(r.f, 4, 0)                                  # two hits on one line, and part of a word does not count
+        r.f.lines[3] = "x = xx + x"
+        self.press(r, "*")
+        self.assertEqual((r.y, r.x), (3, 9))
+
+    def test_highlight_off(self):
+        r = self.reader()
+        self.press(r, "/helper\n")
+        there = (r.y, r.x)
+        self.assertTrue(r.lit)
+        self.press(r, ", ")
+        self.assertEqual((r.lit, bool(r.pattern), (r.y, r.x), r.tour), (False, True, there, None))
+        self.press(r, "n")
+        self.assertTrue(r.lit)
+        self.assertNotEqual((r.y, r.x), there)
 
     def test_tour(self):
         self.n.add_tour({"title": "T1", "question": "q", "intro": "i", "steps": [{"unit": "pk.a:run", "line": 5, "head": "first", "text": "x", "data": "d1"}, {"unit": "pk.b:helper", "line": 1, "head": "second", "text": "y", "data": "d2"}]})
@@ -272,6 +362,135 @@ class Reader(Base):
             self.assertEqual(r.ask["q"].prompt, "and")
         finally:
             llm.Question, llm.available = real, there
+
+
+class Lesson(Screen):
+    """Line-by-line tours: the trace, the chapters, and how they are shown. Claude's answers are made up here."""
+    CODE = 'from pk.a import run; getattr(run, "__func__", run)(4)'
+
+    def ask(self, prompt, schema, model=None, *a, **k):
+        self.prompts.append(prompt)
+        if schema is lesson.PLAN:
+            return {"title": "Course", "intro": "big picture", "chapters": [{"first": 1, "title": "One", "goal": "g1"}, {"first": 3, "title": "Two", "goal": "g2"}]}, 0.5
+        steps, piece = [], 0
+        for l in prompt.partition("<trace>")[2].splitlines() or prompt.partition("<order>")[2].splitlines():
+            if l.startswith("PIECE"):
+                piece = int(l.split()[1].strip(":"))
+            elif l.startswith("Line "):
+                n = int(l.split()[1].strip(":"))
+                steps.append({"piece": piece, "start": n, "end": n, "head": f"about {n}", "text": "words", "picture": "```\n┌─┐\n└─┘\n```", "question": "why?", "answer": "because"})
+        return {"opening": "here we are", "map": "a → b", "recap": "done", "steps": steps[self.skip:]}, 0.25
+
+    def tour(self, skip=0, run=True):
+        self.prompts, self.skip = [], skip
+        real, llm.ask_json = llm.ask_json, self.ask
+        try:
+            return lesson.make_tour(self.p, self.n, "q", ["pk.a:run"], run=f"python3 -c '{self.CODE}'" if run else None)
+        finally:
+            llm.ask_json = real
+
+    def test_trace_has_every_statement_that_ran(self):
+        rec = lesson.record(self.p, self.p.reach(["pk.a:run"]), f"python3 -c '{self.CODE}'")
+        self.assertEqual(rec["exit"], "finished")
+        r = lesson.Run(self.p, rec)
+        self.assertEqual([(i.split(":")[1], [self.p.units[i].file.lines[e["line"] - 1].strip() for e in es]) for i, _, es in r.pieces()], [
+            ("run", ["t = T(x)"]), ("Tool.__init__", ["self.x = x"]), ("run", ["helper(x)"]), ("helper", ["return x"]), ("run", ["b.helper(x)", "return t.work(LIMIT)"]),
+            ("Tool.work", ["self.shared()"]), ("Base.shared", ["return 1"]), ("Tool.work", ['return " ".join([]) + str(n)'])] if any(i == "pk.b:Tool.work" for i, _, _ in r.pieces()) else [
+            ("run", ["t = T(x)"]), ("Tool.__init__", ["self.x = x"]), ("run", ["helper(x)"]), ("helper", ["return x"]), ("run", ["b.helper(x)", "return t.work(LIMIT)"])])
+        last = [e for e in r.ev if "back" in e and e["unit"] == "pk.a:run"][0]
+        self.assertEqual(r.did(last)[-1][:2], ["returns", {"kind": "text", "text": "'3'"}])
+
+    def test_late_branch_and_loop_are_in_the_trace(self):
+        f = os.path.join(self.d, "src/pk/loop.py")
+        with open(f, "w") as g:
+            g.write("def f(n):\n    s = 0\n    for i in range(n):\n        s += (i +\n              1)\n        if i == 7:\n            s = -s\n    return s\n\n\nf(10)\n")
+        p = Project(self.d)
+        rec = lesson.record(p, ["pk.loop:f"], f"python3 {f}")
+        r = lesson.Run(p, rec)
+        lines = [e["line"] for _, _, es in r.pieces() for e in es]
+        self.assertEqual(sorted(lines), [2, 3, 4, 6, 7, 8])
+        late = next(e for e in r.ev if e["line"] == 7)
+        self.assertEqual([q[:3] for q in r.did(late)], [["s", {"kind": "number", "text": "-36"}, {"kind": "number", "text": "36"}]])
+        first = next(e for e in r.ev if e["line"] == 4)
+        self.assertEqual([q["text"] for q in r.did(first)[0][3]], ["3", "6"])
+
+    def test_every_statement_gets_a_step(self):
+        for skip in (0, 1):
+            t, usd = self.tour(skip)
+            taught = {(s["unit"], s["line"]) for s in t["steps"] if s["kind"] == "line"}
+            r = lesson.Run(self.p, lesson.record(self.p, self.p.reach(["pk.a:run"]), f"python3 -c '{self.CODE}'"))
+            self.assertEqual(taught, {(i, e["line"] - self.p.units[i].start) for i, _, es in r.pieces() for e in es})
+            self.assertEqual(any(s["head"] == "Not explained" for s in t["steps"]), bool(skip))
+        t, _ = self.tour(run=False)
+        self.assertIn("pk.b:Tool.__init__", {s["unit"] for s in t["steps"]})
+        self.assertFalse(any(s.get("values") for s in t["steps"]))
+        self.assertIn("no real numbers", self.prompts[-1])
+
+    def test_chapters_keep_every_piece(self):
+        ps = [("u", 1, [0] * 8)] * 7
+        for raw in ([{"first": 3, "title": "a", "goal": ""}], [{"first": 99, "title": "a", "goal": ""}, {"first": -4, "title": "b", "goal": ""}, {"first": 4, "title": "c", "goal": ""}]):
+            self.assertEqual(sum(len(c["pieces"]) for c in lesson.chapters(raw, ps)), 7)
+
+    def test_lesson_on_the_screen(self):
+        self.tour()
+        r = self.reader(h=50, w=160)
+        show = lambda: "\n".join(r.win.text())
+        self.press(r, "t\n")
+        self.assertIn("big picture", show())
+        self.press(r, " ")
+        self.assertIn("a → b", show())
+        self.press(r, " ")
+        first = r.y
+        self.assertIn("words", show())
+        self.assertIn("└─┘", show())
+        self.assertNotIn("because", show())
+        for k in ("x", "x", "j", "G", "gg", "]", "gt", "/helper\n"):          # the lesson stays, whatever the cursor does
+            self.press(r, k)
+            self.assertIn("because" if r.more else "words", show(), k)
+        self.press(r, " ")
+        self.assertEqual((r.f.rel.rsplit("/", 1)[-1], r.y), ("a.py", first))
+        here = r.step
+        self.press(r, "s")
+        self.assertIn("words", show())
+        self.press(r, "sx")
+        self.assertIn("because", show())
+        self.press(r, " ")
+        self.assertEqual(r.step, here + 1)
+        self.assertNotIn("because", show())
+        self.press(r, "c\n")
+        self.press(r, "f")
+        self.press(r, "f")
+        r.go(self.p.modules["pk.b"], self.p.units["pk.b:helper"].start + 1)
+        self.press(r, ".")
+        self.assertEqual(r.tour["steps"][r.step]["unit"], "pk.b:helper")
+        self.press(r, "T")
+        self.assertIsNone(r.lesson())
+
+    def test_every_step_in_every_size(self):
+        t, _ = self.tour()
+        for h, w in ((3, 20), (7, 52), (24, 80), (60, 220)):
+            r = self.reader(h=h, w=w)
+            self.press(r, "t\n")
+            for _ in range(400):
+                if r.step == len(t["steps"]) - 1:
+                    break
+                self.press(r, " ")
+            self.assertEqual(r.step, len(t["steps"]) - 1)
+
+    def test_pictures_fit(self):
+        vals = [{"kind": "array", "type": "float64", "shape": [n], "min": 0.0, "max": 1e-9, "sum": 1.0, "at": list(range(min(n, 40))), "vals": [1e-9 * i for i in range(min(n, 40))]} for n in (1, 3, 8, 9, 40, 5000)]
+        vals += [{"kind": "array", "type": "bool", "shape": [3], "min": False, "max": True, "sum": 1.0, "at": [0, 1, 2], "vals": [True, False, False]}, {"kind": "array", "type": "float32", "shape": [0]},
+                 {"kind": "array", "type": "float64", "shape": [2], "min": "nan", "max": "nan", "sum": "nan", "at": [0, 1], "vals": ["nan", 1.0]},
+                 {"kind": "array", "type": "float32", "shape": [9, 30], "min": -1.0, "max": 1.0, "sum": 0.0, "at": list(range(30)), "rows": [[0.5, "nan"] * 15] * 8},
+                 {"kind": "list", "type": "list", "n": 2, "nums": [1, 2]}, {"kind": "dict", "n": 9, "items": [["a", {"kind": "number", "text": "1.5"}]]}, {"kind": "text", "text": "'x'"}]
+        row = lambda *q: {"kind": "array", "type": "float32", "shape": [1, len(q)], "min": 0, "max": 1, "at": list(range(len(q))), "vals": list(q)}
+        self.assertIn("▲1", pic.draw("o", row(0.0, 5.0, 1.0), 60, row(0.0, 2.0, 1.0))[-1])
+        self.assertNotIn("▲", "".join(pic.draw("o", row(1.0, 5.0), 60, row(0.0, 2.0))))
+        for v in vals:
+            for w in (20, 60, 100):
+                for l in pic.draw("name", v, w, {"kind": "number", "text": "1"}):
+                    self.assertLessEqual(len(l), w)
+                self.assertTrue(pic.short(v))
 
 
 if __name__ == "__main__":
