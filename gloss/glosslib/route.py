@@ -101,7 +101,7 @@ class Way:
 
     def __init__(self, p, run, path, notes=None):
         self.p, self.run, self.notes, self.path = p, run, notes, []
-        self.trees, self.seen = {}, {}
+        self.trees, self.seen, self.taught = {}, {}, None
         stack = []
         for q in path:                          # (kind, (unit, call), line, depth, value)
             if q[0] == "c":
@@ -144,6 +144,12 @@ class Way:
         u = self.p.units[unit]
         return next((u.start + i for i, l in enumerate(u.lines) if re.match(r"\s*(async\s+)?def\s", l)), u.start)
 
+    def who(self, unit, line):
+        """(name, line of its def) of the function that a line is in: the unit, or a function defined inside it."""
+        u = self.p.units[unit]
+        n = [q for q, _ in self.tree(u.file).get(line, ()) if isinstance(q, (ast.FunctionDef, ast.AsyncFunctionDef)) and u.start <= q.lineno <= u.end] if line else []
+        return (short(unit), self.define(unit)) if len(n) < 2 else (n[-1].name, n[-1].lineno)
+
     def src(self, unit, line, n):
         return cut(self.p.units[unit].file.lines[line - 1], n)
 
@@ -155,14 +161,15 @@ class Way:
         old = (self.stack[-1][0][0], self.stack[-1][1]) if self.stack else None
         self.done(i)
         unit, call = self.path[i][1]
-        u, line = self.p.units[unit], self.define(unit)
+        u, ahead = self.p.units[unit], self.path[i + 1][2] if i + 1 < len(self.path) else None
+        name, line = self.who(unit, ahead)
         given = next((e["set"] for e in self.run.by.get((unit, call), ()) if not e["line"]), {})
         vals = [[k, v, None, []] for k, v in given.items() if not k.startswith("self.")]
         n = (self.notes.get(u) if self.notes else None) or {}
-        about = n.get("summary") or u.doc or ""
-        s = dict(self.base(unit, line), kind="move", head=f"→ Into {u.name}", values=vals[:5], more=[v[0] for v in vals[5:]], arrow={"kind": "enter"}, data="")
+        about = n.get("summary") or u.doc or "" if name == short(unit) else f"{name} is a small function that is defined inside {short(unit)}."
+        s = dict(self.base(unit, line), kind="move", head=f"→ Into {name}", values=vals[:5], more=[v[0] for v in vals[5:]], arrow={"kind": "enter"}, data="")
         if old:
-            a, b = f"{short(old[0])}", f"{u.name}"
+            a, b = self.who(*old)[0], name
             s["arrow"].update(unit=old[0], line=old[1] - self.p.units[old[0]].start)
             s["text"] = f"Line {old[1]} of {a} calls {b}. The run stops there for now and goes on in {b}." + (f"\n{about}" if about else "") + ("\nThis is what it is given:" if vals else "\nIt is given nothing.")
             s["pic"] = [cut(a, WIDE), f"  {old[1]}  {self.src(*old, WIDE - 8)}", "   │ calls", (f"   └──▶ {b}" + (f"   in {u.file.rel}" if self.p.units[old[0]].file is not u.file else ""))[:WIDE], f"        {line}  {self.src(unit, line, WIDE - 14)}"]
@@ -178,20 +185,22 @@ class Way:
             last = self.stack[-1]
             self.done(self.at + 1)
             out = last
-        name, end = short(gone), out[1]
+        end = out[1]
+        name = self.who(gone, end)[0]
         if not self.stack:
             return None
         key, line, times = self.stack[-1]
+        home = self.who(key[0], line)[0]
         whole = i + 1 >= len(self.path) or self.path[i + 1][0] != "c"            # else the line calls another function before it is done
         e = self.event(key, line, times[line]) if whole else None
         vals = ([[f"{name} gave back", value, None, []]] if value and value.get("text") != "None" else []) + ([v for v in self.run.did(e) if v[0] != "returns"] if e else [])
-        s = dict(self.base(key[0], line), kind="move", head=f"← Back in {short(key[0])}", values=vals[:4], more=[v[0] for v in vals[4:]], data="",
+        s = dict(self.base(key[0], line), kind="move", head=f"← Back in {home}", values=vals[:4], more=[v[0] for v in vals[4:]], data="",
                  arrow={"kind": "return", "unit": gone, "line": (end or self.define(gone)) - self.p.units[gone].start})
-        s["text"] = f"{name} is done, and line {line} of {short(key[0])} was waiting for it." + (" That line can now finish." if whole else " The line is not finished: it calls another function next.") + (
+        s["text"] = f"{name} is done, and line {line} of {home} was waiting for it." + (" That line can now finish." if whole else " The line is not finished: it calls another function next.") + (
             "\nThis is what it has now:" if vals else "\nNothing comes back from it.")
         top, low = f"  {line}  {self.src(key[0], line, WIDE - 14)}  ", f"        {end or ''}  {self.src(gone, end, WIDE - 20) if end else ''}  "
         edge = min(max(len(top), len(low), len(name) + 9) + 2, WIDE - 1)
-        s["pic"] = [cut(short(key[0]), WIDE), top + "◀" + "─" * (edge - len(top) - 1) + "┐", " " * edge + "│", f"      {cut(name, edge - 8)}".ljust(edge) + "│", low + "─" * (edge - len(low)) + "┘"]
+        s["pic"] = [cut(home, WIDE), top + "◀" + "─" * (edge - len(top) - 1) + "┐", " " * edge + "│", f"      {cut(name, edge - 8)}".ljust(edge) + "│", low + "─" * (edge - len(low)) + "┘"]
         return s
 
     def again(self, i, to):
@@ -222,11 +231,19 @@ class Way:
             head, text = "↻ The `with` ends", f"The run is through with the lines inside the `with` on line {mine[0]}, so it goes back there to close what was opened."
         else:
             head, text = f"↻ {len(calls)} line{'s' if len(calls) > 1 else ''} that you know run{'s' if len(calls) == 1 else ''} again", f"In {short(unit)}: line{'s' if len(set(mine)) > 1 else ''} {spans(mine)}."
+        out = [q for q in part if q[0] == "l" and self.taught is not None and (q[1][0], q[2]) not in self.taught]
+        if out:
+            head = f"⋯ {len(calls)} lines that this tour leaves out"
         s = dict(self.base(unit, mine[0]), kind="move", head=head, values=[], more=[], data="", again=sorted({l - self.p.units[unit].start for l in mine}),
                  arrow={"kind": "loop", "unit": came[0], "line": (came[1] or self.define(came[0])) - self.p.units[came[0]].start})
         total = len(calls)
-        s["text"] = text if total == 1 else text + f"\nAll of these lines were explained before, so the tour does not stop at each: {total} lines run here, in the order of the picture."
-        way = paint(fold([(k, cut(short(u[0]), 30), d, spans(ls)) for k, u, d, ls in rows]))
+        if out:
+            s["arrow"]["kind"], s["again"] = "skip", []
+            s["passed"] = [[min(mine) - self.p.units[unit].start, max(mine) - self.p.units[unit].start, "not explained in this tour"]]
+            s["text"] = f"In {short(unit)}: line{'s' if len(set(mine)) > 1 else ''} {spans(mine)}.\nThey do run, but they do not matter for the question of this tour, so it goes past them. The picture says which they are."
+        else:
+            s["text"] = text if total == 1 else text + f"\nAll of these lines were explained before, so the tour does not stop at each: {total} lines run here, in the order of the picture."
+        way = paint(fold([(k, cut(self.who(u[0], ls[0])[0], 30), d, spans(ls)) for k, u, d, ls in rows]))
         s["pic"] = [l if len(l) <= WIDE else l[:WIDE - 1] + "…" for l in (way if len(way) <= 15 else way[:12] + [f"… {len(way) - 14} more rows"] + way[-2:])]
         return s
 
@@ -286,6 +303,7 @@ def follow(p, run, path, steps, notes=None):
         i = w.first.get((s["unit"], p.units[s["unit"]].start + s["line"]))
         if i is not None:
             where[id(s)] = i
+    w.taught = {(s["unit"], l) for s in lines for l in range(p.units[s["unit"]].start + s["line"], p.units[s["unit"]].start + s["end"] + 1)}
     order = sorted(set(where.values()))
     after = dict(zip(order, order[1:] + [len(w.path)]))
     out, hold = [], []

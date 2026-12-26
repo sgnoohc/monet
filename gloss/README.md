@@ -82,6 +82,7 @@ Between the lines that it explains, a tour follows the run literally. An arrow b
 | `← Back in f` | ... when it comes back: what the function gave back, and what the waiting line makes of it |
 | `↻` | lines that were explained before run again, such as the other rounds of a loop: which, how often and in what order |
 | `┊` | lines that the run passes, with the reason, such as ``passed: `a.threads` was false`` |
+| `⋯` | lines that run but that this tour leaves out, such as the options of the other commands: which |
 | `•` `×` | explained already; never ran |
 
 These stops come from the recording alone. Every line that the run took is either explained or inside such a stop. Not in it: what runs while a file is imported, and code outside the project.

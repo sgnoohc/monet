@@ -492,6 +492,21 @@ class Lesson(Screen):
         for s in t["steps"]:
             for l in s["pic"]:
                 self.assertLessEqual(len(l), 62)
+        r = lesson.Run(self.p, lesson.record(self.p, ["pk.way:f"], f"python3 {f}"))         # a tour that leaves lines out says so
+        r.real = True
+        some = [s for s in t["steps"][1:] if s["kind"] != "line" or s["unit"] == "pk.way:f" and self.p.units[s["unit"]].start + s["line"] in (8, 15)]
+        steps, _ = lesson.route.follow(self.p, r, r.path, some)
+        self.assertEqual([s["head"] for s in steps if s["kind"] == "move"], ["→ Into f", "⋯ 21 lines that this tour leaves out"])
+
+    def test_a_function_inside_another_has_its_own_name(self):
+        f = os.path.join(self.d, "src/pk/inner.py")
+        with open(f, "w") as g:
+            g.write("def f(n):\n    def add(i):\n        return i + n\n    return add(1)\n\n\nf(4)\n")
+        self.p = Project(self.d)
+        r = lesson.Run(self.p, lesson.record(self.p, ["pk.inner:f"], f"python3 {f}"))
+        r.real = True
+        steps = [{"unit": "pk.inner:f", "line": l, "end": l, "kind": "line", "chapter": 0, "head": str(l)} for l in (1, 3, 2)]
+        self.assertEqual([s["head"] for s in lesson.route.follow(self.p, r, r.path, steps)[0]], ["→ Into f", "1", "3", "→ Into add", "2"])
 
     def test_older_tours_are_out_of_the_way(self):
         self.n.add_tour({"title": "Before", "question": "q", "intro": "i", "steps": [{"unit": "pk.a:run", "line": 5, "head": "first", "text": "x", "data": "d1"}]})

@@ -335,7 +335,7 @@ class Reader:
             return "same line" if arrow is None and s["kind"] == "line" and self.tour.get("idle") is not None else ""
         a, b = other.start + arrow["line"], u.start + s["line"]
         there = f"{other.file.rel.rsplit('/', 1)[-1]} " if other.file is not u.file else ""
-        word = {"enter": "calls", "return": "back", "loop": "up again"}.get(arrow["kind"], "next line" if b == a + 1 else "jumps")
+        word = {"enter": "calls", "return": "back", "loop": "up again", "skip": "goes past"}.get(arrow["kind"], "next line" if b == a + 1 else "jumps")
         return f"{there}line {a} ━━ {word} ━━▶ line {b}"
 
     def trail(self):
