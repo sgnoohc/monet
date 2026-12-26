@@ -16,34 +16,20 @@ LANE = 6                                        # columns of the arrows beside t
 LEVELS = {1: ("The big picture", "the stages of the run, in everyday words"), 2: ("Chapters", "what each piece of the code achieves"), 3: ("Key lines", "the lines that do the work"),
           4: ("Every line", "all of it, with every way in, out and around")}
 WORD = re.compile(r"\w+|[^\w\s]+")
-KEYS = """MOVE                                       FOLLOW THE CODE
- j k h l w b 0 $   as in vim, with counts    gd or Enter  go to the function under the cursor
- Ctrl-d Ctrl-u     half a page               ) (          next, previous call that can be followed
- Ctrl-f Ctrl-b     a page                    gr           who calls this function
- gg G 12G M L      start, end, line, screen  Ctrl-o Tab   back, forward
- zz zt zb          put the line there        f            the data on the way here (again: back)
- ] [               next, previous block      t            guided tours; Space Backspace: step
- } {               next, previous function   T            leave the tour, come back to it
- gt gT             next, previous file       c  .  x      chapters; step of this line; more
-                                             +  -         the tour deeper, less deep
- Ctrl-^            the file before this one FIND
-                                             e            files beside the code, with your progress
- / n N             search in this file       p            any function, by name
- * #               the word here: next, previous o            functions of this file
- , Space           highlighting off (n: on)  S            a keyword in all code and explanations;
- '' (twice ')      where you were                         then n N jump, S shows the list again
-                                            g*           the word under the cursor, everywhere
-ASK AND REVIEW
- ? or a            ask Claude about block
- A                 earlier questions here  LOOK
- E                 explain with Claude now   s            swap the sides
- mu                understood, on to next    < >          narrower, wider explanation
- mx                to fix, with a remark     J K          scroll the explanation
- mm                clear the mark            i            explanation of the name under the cursor
- U                 next block not yet read   :12  :q      line, quit      H  these keys
-
-The code never moves for the text: a block's explanation starts level with its first line. Blocks that you are not in
-show as much as fits beside them."""
+KEYS = [
+    ("tour", "ON A TOUR", [("Space", "next stop"), ("Backspace", "the stop before"), ("+", "deeper, at the same place"), ("-", "less deep"), ("x", "more about this step: values, why, new words, a question"), ("c", "chapters: go to one"),
+                           (".", "the step that explains the cursor's line"), ("s", "the box beside the code, or under it"), ("f", "the data at every step; again: back"), ("T", "leave the tour; again: come back to it"), ("t", "all tours; a new one")]),
+    ("ask", "ASK CLAUDE", [("a", "ask about the block that you are in; again: ask further"), ("A", "earlier questions about it"), ("J K", "scroll the answer"), ("Ctrl-c", "stop an answer"), ("q", "back to the explanation"), ("E", "explain this function (again)")]),
+    ("hits", "FIND", [("/", "search in this file"), ("S", "a word in all code and explanations; again: the list"), ("n N", "next, previous hit"), ("* #", "the word here: next, previous"), ("g*", "the word here, in all files"), ("Esc", "done with the search"),
+                      (", Space", "highlighting off; n: on again"), ("p", "any function, by name"), ("o", "functions of this file"), ("e", "files, with your progress")]),
+    ("read", "FOLLOW THE CODE", [("gd  Enter", "into the function under the cursor"), (") (", "next, previous call that can be followed"), ("gr", "who calls this function"), ("Ctrl-o  Tab", "back, forward"), ("''", "where you were (twice ')"),
+                                 ("i", "what the name under the cursor is"), ("f", "the data on the way here; again: back")]),
+    ("", "MOVE", [("j k h l  w b", "as in vim, with counts"), ("0 $", "start, end of the line"), ("Ctrl-d  Ctrl-u", "half a page"), ("Ctrl-f  Ctrl-b", "a page"), ("gg G 12G  M L", "start, end, line 12, screen"), ("zz zt zb", "put the line there"),
+                  ("] [", "next, previous block"), ("} {", "next, previous function"), ("gt gT", "next, previous file"), ("Ctrl-^", "the file before this one")]),
+    ("", "REVIEW", [("mu", "block understood, on to the next"), ("mx", "to fix, with a remark"), ("mm", "clear the mark"), ("U", "next block that you have not marked")]),
+    ("", "LOOK AND LEAVE", [("s", "swap the sides (not on a tour)"), ("< >", "narrower, wider explanation"), ("J K", "scroll the explanation"), (":12", "go to line 12"), (":set nonu", "no line numbers"), (":q", "quit"), ("?  H", "these keys")]),
+]
+LIST = [("list", "IN A LIST", [("letters", "narrow the list"), ("a number", "the item with that number"), ("↑ ↓", "move, also Ctrl-p Ctrl-n"), ("PgUp PgDn", "a page"), ("Ctrl-u", "clear what you typed"), ("Enter", "take it"), ("Esc", "back, nothing changes")])]
 
 
 def config():
@@ -205,7 +191,7 @@ class Reader:
 
     def rows(self):
         """Rows of code. A tour takes the lower part of the window for its box."""
-        n = max(self.size()[0] - 2, 1)
+        n = max(self.size()[0] - 1 - self.foot(), 1)
         return max(8, min(20, n * 2 // 5)) if self.under() else n
 
     def columns(self):
@@ -252,12 +238,12 @@ class Reader:
                 self.draw_code(r + 1, cx, cw, i, here)
         self.below = 0
         if self.under():
-            self.draw_box(rows + 1, nx, h - 2 - rows, nw)
+            self.draw_box(rows + 1, nx, h - 1 - self.foot() - rows, nw)
         elif self.boxed():
-            self.draw_box(1, nx, h - 2, nw)
+            self.draw_box(1, nx, h - 1 - self.foot(), nw)
         else:
             (self.draw_notes if self.pane == "note" else self.draw_flow if self.pane == "flow" else self.draw_ask)(nx, nw, rows, cur)
-        self.draw_foot(h - 1, w)
+        self.draw_foot(h, w)
         if over:
             curses.curs_set(0)
             over()
@@ -767,7 +753,7 @@ class Reader:
             out += [("text", l) for l in wrap(q.text, w)] if q.text else []
             out.append(("fix", q.error) if q.error else ("dim", f"{q.doing} ... {time.time() - a['since']:.0f} s"))
         else:
-            out.append(("dim", "? asks further, q goes back to the explanation"))
+            out.append(("dim", "a asks further, q goes back to the explanation"))
         return out, None
 
     def draw_flow(self, x, w, rows, cur):
@@ -798,23 +784,27 @@ class Reader:
         except OSError:
             return 0
 
-    def draw_foot(self, y, w):
+    def foot(self):
+        """Rows below the text: messages and the keys, or in a very low window one for both."""
+        return 2 if self.size()[0] >= 12 else 1
+
+    def draw_foot(self, h, w):
         if not self.msg and self.age() > self.born:
             self.msg = "gloss itself was updated: leave with :q and start it again to get the new version"
+        low = self.foot() == 1
+        msg, right = self.msg or (f"Claude explains {len(self.work)} ... " if self.work else ""), ""
         if self.boxed():
-            old = "The code changed since this tour was made: lines and numbers may be off." if self.changed(self.tour["steps"][self.step]) else ""
-            keys, hint = ["Space next", "Backspace back"] + (["+ - deeper, less deep"] if len(self.depths()) > 1 else []) + ["c chapters", "T leave the tour", ". the step of this line", "s box beside or under"], ""
-            for q in keys:                      # as many as there is room for
-                hint += ("   " if hint else "") + q if len(hint) + len(q) + 5 < w else ""
-            self.scr.put(y, 0, " " + (self.msg or old or hint), S["status"], w)
-            return
-        b = self.data()["blocks"]
-        m = [(self.notes.marked(u, a) or {}).get("state") for a, _, u, _, _ in b]
-        right = f"{m.count('ok')}/{len(b)} understood" + (f", {m.count('fix')} to fix" if m.count("fix") else "") + f"   {self.line}/{len(self.f.lines)} "
-        busy = f"Claude explains {len(self.work)} ... " if self.work else ""
-        left = " " + (self.msg or busy or "H keys   ] block   gd follow   t tours   ? ask")
-        self.scr.put(y, 0, left, S["status"], w)
-        self.scr.put(y, max(w - len(right), 0), right, S["status"])
+            msg = msg or ("The code changed since this tour was made: lines and numbers may be off." if self.changed(self.tour["steps"][self.step]) else "")
+        else:
+            b = self.data()["blocks"]
+            m = [(self.notes.marked(u, a) or {}).get("state") for a, _, u, _, _ in b]
+            right = f"{m.count('ok')}/{len(b)} understood" + (f", {m.count('fix')} to fix" if m.count("fix") else "") + f"   {self.line}/{len(self.f.lines)} "
+        if not (low and msg):
+            self.bar(self.hotkeys())
+        if msg or right and not low:
+            self.scr.put(h - 1 if low else h - 2, 0, " " + msg, S["status"], w)
+            if right and not low and len(msg) + len(right) + 3 < w:
+                self.scr.put(h - 2, w - len(right), right, S["status"])
 
     # -------------------------------------------------------------------------------------------------------------- input
     def key(self, wait=None):
@@ -836,9 +826,12 @@ class Reader:
             h, w = self.size()
             room = max(w - len(label) - 2, 10)
             a = max(0, at - room + 1)
-            self.scr.put(h - 1, 0, label + text[a:a + room], S["code"], w)
+            y = h - self.foot()
+            self.scr.put(y, 0, label + text[a:a + room], S["code"], w)
+            if y < h - 1:
+                self.bar([("Enter", "done"), ("Esc", "cancel"), ("Ctrl-u", "clear"), ("Ctrl-w", "delete a word"), ("← →", "move")], more=False)
             try:
-                self.win.move(h - 1, min(len(label) + at - a, w - 1))
+                self.win.move(y, min(len(label) + at - a, w - 1))
             except curses.error:
                 pass
             self.win.refresh()
@@ -878,13 +871,15 @@ class Reader:
             self.win.erase()
             curses.curs_set(0)
             self.scr.put(0, 0, f" {title}", S["status"], w)
-            rows = h - 2
+            rows = max(h - 1 - self.foot(), 1)
             a = max(0, min(at - rows // 2, len(got) - rows))
             for r, (t, _) in enumerate(got[a:a + rows]):
                 self.scr.put(r + 1, 0, " " + t, S["found"] if a + r == at else S["text"], w)
-            self.scr.put(h - 1, 0, f" {typed}▏   type to narrow, arrows or Ctrl-n Ctrl-p, Enter, Esc     {len(got)} of {len(items)}", S["status"], w)
+            self.narrow(typed, len(got), len(items))
             self.win.refresh()
             k = self.key()
+            if k == "?":
+                self.help(LIST)
             if k == "ENTER":
                 return got[at][1] if got else None
             if k in ("ESC", "\x03"):
@@ -901,25 +896,103 @@ class Reader:
                 typed, at = typed[:-1], 0
             elif k == "\x15":
                 typed, at = "", 0
-            elif isinstance(k, str) and len(k) == 1 and k.isprintable():
+            elif isinstance(k, str) and len(k) == 1 and k.isprintable() and k != "?":
                 typed, at = typed + k, 0
 
-    def page(self, title, text):
-        top, lines = 0, text.split("\n")
+    def narrow(self, typed, n, of):
+        """What stands below a list: what was typed, and the keys."""
+        h, w = self.size()
+        if self.foot() == 1:
+            self.scr.put(h - 1, 0, f" {typed}▏   {n} of {of}   ? keys", S["status"], w)
+            return
+        self.scr.put(h - 2, 0, f" {typed}▏" + ("" if typed else " type to narrow the list"), S["status"], w)
+        self.scr.put(h - 2, max(w - len(f"{n} of {of} "), 0), f"{n} of {of} ", S["status"])
+        self.bar([("↑ ↓", "move"), ("Enter", "take it"), ("Esc", "back"), ("letters", "narrow"), ("Ctrl-u", "clear")])
+
+    def mode(self):
+        """What the keys act on now: tour, flow, ask, hits or read."""
+        return "tour" if self.boxed() else self.pane if self.pane != "note" else "hits" if self.hits else "read"
+
+    def hotkeys(self):
+        """[(key, what it does)] here and now, the most useful first."""
+        end = [("a", "ask Claude"), ("t", "tours"), (":q", "quit")]
+        m = self.mode()
+        if m == "tour":
+            deep, at = self.depths(), self.level()
+            return [("Space", "back to the step" if self.away() else "more" if self.below else "next"), ("Backspace", "back")] + ([("+", "deeper")] if at != deep[-1] else []) + ([("-", "less deep")] if at != deep[0] else []) + (
+                [("x", "back to the text" if self.more else "more about it")] if self.more or self.extras(self.tour["steps"][self.step]) else []) + ([("c", "chapters")] if self.tour.get("chapters") else []) + [
+                ("T", "leave tour"), ("a", "ask Claude"), (".", "step of this line"), ("s", "box beside/under"), ("gd", "into function"), (":q", "quit")]
+        if m == "ask":
+            return ([("Ctrl-c", "stop")] if self.ask and self.ask["q"] is not None else [("a", "ask further")]) + [("J K", "scroll"), ("q", "close"), ("A", "earlier questions"), (":q", "quit")]
+        if m == "flow":
+            return [("f", "close")] + ([("Space", "next"), ("Backspace", "back")] if self.tour else []) + [("J K", "scroll")] + end
+        first = [("n N", "next, previous hit"), ("S", "list"), ("Esc", "done")] if m == "hits" else []
+        return first + [("] [", "block"), ("gd", "into function"), ("Ctrl-o", "back"), ("a", "ask Claude"), ("t", "tours"), ("e", "files"), ("p", "functions")] + ([("/", "find"), ("S", "find everywhere")] if not first else []) + [
+            ("mu", "understood"), ("mx", "to fix"), (":q", "quit")]
+
+    def bar(self, keys, more=True):
+        """The last row of the window: keys and what they do, as many as fit; the way to all of them always."""
+        h, w = self.size()
+        y, x, last = h - 1, 1, " ? all keys " if more else ""
+        self.scr.put(y, 0, "", S["text"], w)
+        for k, what in keys:
+            if x + len(k) + len(what) + 1 > w - len(last) - 1:
+                break
+            self.scr.put(y, x, k, S["title"] | curses.A_BOLD)
+            self.scr.put(y, x + len(k) + 1, what, S["text"])
+            x += len(k) + len(what) + 4
+        if last:
+            self.scr.put(y, max(w - len(last), 0), last, S["status"])
+
+    def second(self, *keys):
+        """The key after a first one like g or m; the bar says which there are."""
+        self.bar(list(keys) + [("Esc", "none")], more=False)
+        self.win.refresh()
+        return self.key()
+
+    def help(self, parts=None):
+        """All keys, those for what you are doing first, in as many columns as fit."""
+        here = parts[0][0] if parts else {"flow": "tour" if self.tour else "read"}.get(self.mode(), self.mode())
+        parts, top = sorted(parts or KEYS, key=lambda p: p[0] != here), 0
         while True:
             h, w = self.size()
+            n = max(1, min(len(parts), w // 56))
+            cw, cols = w // n, [[]]
+            blocks = []
+            for id, name, keys in parts:
+                rows = [[("tour" if id == here else "out", name + ("   (you are here)" if id == here and len(parts) > 1 else ""))]]
+                for k, what in keys:
+                    for i, l in enumerate(wrap(what, cw - 20)):
+                        rows.append([("title", f" {k if i == 0 else '':15s} "), ("text", l)])
+                blocks.append(rows + [[]])
+            most = max(-(-sum(map(len, blocks)) // n), max(map(len, blocks)))
+            while True:                         # the lowest height at which they fit into the columns, in order
+                cols = [[]]
+                for q in blocks:
+                    if cols[-1] and len(cols[-1]) + len(q) - 1 > most:
+                        cols.append([])
+                    cols[-1] += q
+                if len(cols) <= n:
+                    break
+                most += 1
+            size, rows = max(map(len, cols)), max(h - 2, 1)
+            top = max(0, min(top, size - 1 - rows))
             self.win.erase()
             curses.curs_set(0)
-            self.scr.put(0, 0, f" {title}", S["status"], w)
-            for r, l in enumerate(lines[top:top + h - 2]):
-                self.scr.put(r + 1, 1, l, S["title"] if l[:1].isupper() and l.isupper() else S["text"])
-            self.scr.put(h - 1, 0, " j k scroll, any other key goes back", S["status"], w)
+            self.scr.put(0, 0, " gloss: keys", S["status"], w)
+            for c, col in enumerate(cols):
+                for r, row in enumerate(col[top:top + rows]):
+                    x = c * cw + 1
+                    for st, l in row:
+                        self.scr.put(r + 1, x, l, S[st])
+                        x += len(l)
+            self.bar(([("j k", "scroll")] if size - 1 > rows else []) + [("any other key", "goes back")], more=False)
             self.win.refresh()
             k = self.key()
-            if k in ("j", curses.KEY_DOWN, "J"):
-                top = min(top + 1, max(len(lines) - h + 2, 0))
-            elif k in ("k", curses.KEY_UP, "K"):
-                top = max(0, top - 1)
+            if k in ("j", curses.KEY_DOWN, "J", " ", curses.KEY_NPAGE) and size - 1 > rows:
+                top += 1 if k in ("j", curses.KEY_DOWN) else rows - 2
+            elif k in ("k", curses.KEY_UP, "K", curses.KEY_PPAGE) and size - 1 > rows:
+                top -= 1 if k in ("k", curses.KEY_UP) else rows - 2
             elif k != curses.KEY_RESIZE:
                 return
 
@@ -1106,7 +1179,9 @@ class Reader:
                     if k == "ENTER" and got:
                         self.open(got[at])
                     return
-                if k in (curses.KEY_DOWN, "\x0e"):
+                if k == "?":
+                    self.help(LIST)
+                elif k in (curses.KEY_DOWN, "\x0e"):
                     at += 1
                 elif k in (curses.KEY_UP, "\x10", "\x0b"):
                     at -= 1
@@ -1129,7 +1204,7 @@ class Reader:
 
     def draw_files(self, got, at, note, typed):
         h, full = self.size()
-        w, rows, lines = self.panel, h - 2, []
+        w, rows, lines = self.panel, max(h - 1 - self.foot(), 1), []
         for i, f in enumerate(got):             # a heading for each folder: (None, folder), then its files: (number, name)
             d, name = os.path.split(f.rel)
             if i == 0 or d != os.path.dirname(got[i - 1].rel):
@@ -1149,7 +1224,7 @@ class Reader:
             self.scr.put(r, w - 1, "│", S["rule"])
         if w == full:
             self.scr.put(0, 0, " Files", S["status"], w)
-        self.scr.put(h - 1, 0, f" {typed}▏   type to narrow, ↑ ↓, Enter opens, Esc goes back     {len(got)} of {len(self.p.files)}", S["status"], full)
+        self.narrow(typed, len(got), len(self.p.files))
 
     def functions(self, f=None):
         us = [u for g in ([f] if f else self.p.files) for u in g.units if u.kind != "code" or f]
@@ -1352,7 +1427,7 @@ class Reader:
         b = self.block()
         got = self.notes.asked(b[2], b[0]) or self.notes.asked(b[2])
         if not got:
-            self.msg = "nothing asked here yet: ? asks"
+            self.msg = "nothing asked here yet: a asks"
             return
         a = got[-1] if len(got) == 1 else self.pick("Questions asked here", [(f"{q['when']}  {q['question']}", q) for q in reversed(got)])
         if a:
@@ -1362,7 +1437,7 @@ class Reader:
 
     # ------------------------------------------------------------------------------------------------------------- review
     def set_mark(self):
-        k = self.key()
+        k = self.second(("u", "understood"), ("x", "to fix"), ("m", "clear the mark"))
         first, _, u, _, _ = self.block()
         if k in ("u", "x"):
             r = None
@@ -1446,7 +1521,7 @@ class Reader:
         elif k == "G":
             self.go(self.f, n if had else len(self.f.lines))
         elif k == "g":
-            q = self.key()
+            q = self.second(("d", "into the function"), ("r", "who calls it"), ("g", "start of the file"), ("t T", "next, previous file"), ("*", "this word everywhere"))
             if q == "g":
                 self.go(self.f, n)
             elif q == "d":
@@ -1462,10 +1537,10 @@ class Reader:
                 else:
                     self.msg = "no word here"
         elif k == "z":
-            q = self.key()
+            q = self.second(("z", "line to the middle"), ("t", "to the top"), ("b", "to the bottom"))
             self.top = max(0, {"z": self.y - rows // 2, "t": self.y - min(3, rows // 4), "b": self.y - rows + 1 + min(3, rows // 4)}.get(q, self.top))
-        elif k in ("H", curses.KEY_F1):
-            self.page("gloss: keys", KEYS)
+        elif k in ("?", "H", curses.KEY_F1):
+            self.help()
         elif k in ("M", "L"):
             self.move(self.top + (rows // 2 if k == "M" else rows - 4))
         elif k in ("]", "["):
@@ -1486,7 +1561,7 @@ class Reader:
             else:
                 self.msg = "no file before this one: e shows all, gt the next"
         elif k == "'":
-            self.key()
+            self.second(("'", "where you were"))
             if self.back or self.mark:
                 f, y, x = self.mark or self.back[-1]
                 self.mark = None
@@ -1505,7 +1580,7 @@ class Reader:
                 for _ in range(n):
                     self.search(self.way if k == "n" else -self.way)
         elif k == self.cfg["leader"]:
-            if self.key() == " ":
+            if self.second(("Space", "highlighting off")) == " ":
                 self.lit = False
         elif k == "S":
             if self.hits:
@@ -1549,7 +1624,7 @@ class Reader:
                 self.msg = "t starts a guided tour"
         elif k == "f":
             self.pane, self.scroll = "note" if self.pane == "flow" else "flow", 0
-        elif k in ("?", "a"):
+        elif k == "a":
             self.question()
         elif k == "A":
             self.earlier()
@@ -1614,7 +1689,7 @@ class Reader:
             elif t in ("noh", "nohl", "nohlsearch"):
                 self.lit = False
             elif t in ("h", "help"):
-                self.page("gloss: keys", KEYS)
+                self.help()
             elif t:
                 self.msg = f"unknown: {t}   (:q  :12  :e file  :grep word  :set nonu)"
         return None
@@ -1642,7 +1717,7 @@ def run(p, notes, at=None, model=None):
                 r.msg = f"nothing called {at!r}"
             r.places, r.other = {}, None        # the first file was not really visited
         elif notes.tours:
-            r.msg = "t for a guided tour, e for the files, H for the keys"
+            r.msg = "t for a guided tour, e for the files, ? for all keys"
         r.loop()
     curses.wrapper(main)
     return 0

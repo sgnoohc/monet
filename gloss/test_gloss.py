@@ -231,7 +231,7 @@ class Reader(Screen):
             r = self.reader(h=h, w=w)
             r.draw()
             for k in ["j", "k", "w", "b", "$", "0", "^", "\x04", "\x15", "\x06", "\x02", "G", "gg", "zz", "zt", "zb", "M", "L", "]", "[", "}", "{", ")", "(", "\n", "\x0f", "\t", "''", "n", "N", " ", "T", "f",
-                      "J", "K", "f", "s", "<", ">", "i", "U", "mu", "mm", "A", "gr\x1b", "gd\x1b", "p\x1b", "o\x1b", "e\x1b", "eb\x0e\x0e\x04\x10\x7f\n", "gt", "gT", "\x1e", "t\x1b", "Hq", "/run\n", "q", ":3\n", ":e b.py\n", ":nonsense\n", "mxbad\n", "Shelper\n\n", "n", "N", "S\x1b", "\x1b", "*", "#", "g*\x1b", ", ", ",x", ":noh\n", ":grep Tool\n\x1b", "\x1b", "S(\n\x1b", "\x1b", "Snowhere at all\n"]:
+                      "J", "K", "f", "s", "<", ">", "i", "U", "mu", "mm", "A", "gr\x1b", "gd\x1b", "p\x1b", "o\x1b", "e\x1b", "eb\x0e\x0e\x04\x10\x7f\n", "gt", "gT", "\x1e", "t\x1b", "Hq", "?q", "?jj q", "t?q\x1b", "e?q\x1b", "o?q\x1b", "m\x1b", "g\x1b", "/run\n", "q", ":3\n", ":e b.py\n", ":nonsense\n", "mxbad\n", "Shelper\n\n", "n", "N", "S\x1b", "\x1b", "*", "#", "g*\x1b", ", ", ",x", ":noh\n", ":grep Tool\n\x1b", "\x1b", "S(\n\x1b", "\x1b", "Snowhere at all\n"]:
                 self.press(r, k)
 
     def test_follow_and_back(self):
@@ -352,13 +352,13 @@ class Reader(Screen):
         real, llm.Question, there, llm.available = llm.Question, Fake, llm.available, lambda: True
         try:
             r = self.reader()
-            self.press(r, "?why\n")
+            self.press(r, "awhy\n")
             r.ask["q"].join()
             r.settle()
             r.draw()
             self.assertIn("Because.", "\n".join(r.win.text()))
             self.assertEqual(self.n.asked(r.unit)[0]["question"], "why")
-            self.press(r, "?and\n")
+            self.press(r, "aand\n")
             self.assertEqual(r.ask["q"].prompt, "and")
         finally:
             llm.Question, llm.available = real, there
@@ -569,6 +569,46 @@ class Lesson(Screen):
         r.go(u.file, u.start + 1)
         self.press(r, ".")                                                      # a line that only the deepest level explains
         self.assertEqual((r.level(), t["steps"][r.step]["unit"]), (4, "pk.b:helper"))
+
+    def test_keys_are_always_shown(self):
+        self.tour()
+        for h, w in ((12, 60), (40, 100), (46, 172)):
+            r = self.reader(h=h, w=w)
+            last = lambda: r.win.text()[-1]
+            seen = []
+            second, r.second = r.second, lambda *k: (seen.append((second(*k), last())), seen[-1][0])[1]
+            r.draw()
+            self.assertIn("] [ block", last())
+            self.assertIn("? all keys", last())
+            r.msg = "a message"
+            r.draw()                            # a message does not hide them
+            self.assertIn("a message", r.win.text()[-2])
+            self.assertIn("? all keys", last())
+            self.press(r, "mu")
+            self.assertIn("x to fix", seen[-1][1])
+            for keys, there in (("t\n4\n", "Space "), ("  ", "- less deep"), ("G", "Space back to the step"), ("T", "] [ block")):
+                self.press(r, keys)
+                self.assertIn(there, last(), keys)
+                self.assertIn("? all keys", last())
+
+    def test_help_has_every_key(self):
+        self.tour()
+        pages = []
+        for h, w in ((60, 60), (40, 120), (30, 172), (12, 60)):
+            r = self.reader(h=h, w=w)
+            self.press(r, "t\n1\n")
+            erase = r.win.erase
+            r.win.erase = lambda: (pages.append("\n".join(r.win.text())), erase())[1]
+            r.win.keys = list("j" * 100 + "x")
+            pages.clear()
+            r.help()
+            pages.append("\n".join(r.win.text()))
+            self.assertIn("ON A TOUR   (you are here)", pages[1])
+            got = "\n".join(pages)
+            for _, name, keys in ui.KEYS:
+                self.assertIn(name, got)
+                for k, what in keys:
+                    self.assertIn(f" {k:15s} {what[:20]}", got)
 
     def test_nothing_is_cut_off(self):
         for room in (12, 20, 33, 60, 200):

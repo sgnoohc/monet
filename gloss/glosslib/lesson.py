@@ -457,7 +457,7 @@ def teach(p, notes, plan, k, run, model):
                 got.append(dict(s, piece=j, what=[q for q in what if q[0] == j]))
     gone = missing()
     for q in gone:                              # say so rather than skip it
-        got.append({"piece": q[0], "what": [q], "head": "Not explained", "text": "Claude gave no explanation for this line. ? asks about it."})
+        got.append({"piece": q[0], "what": [q], "head": "Not explained", "text": "Claude gave no explanation for this line. a asks about it."})
     got.sort(key=lambda s: order[s["what"][0]])
     first = first or {"opening": c["goal"], "map": "", "recap": ""}
     out = []

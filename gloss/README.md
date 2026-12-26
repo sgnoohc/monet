@@ -24,6 +24,8 @@ In the reader, `E` explains the function you are in. `--dry-run` lists what woul
 
 ## Keys
 
+**`?` shows all keys, at any point,** those for what you are doing first. The last row of the window always shows the most useful ones for the moment, also after the first key of a pair such as `g` or `m`.
+
 | | |
 |---|---|
 | `j k h l w b 0 $ gg G 12G Ctrl-d Ctrl-u zz / n N * #` | as in vim |
@@ -37,14 +39,14 @@ In the reader, `E` explains the function you are in. `--dry-run` lists what woul
 | `t`, then Space and Backspace | a guided tour, line by line (below); `T` leaves it and comes back |
 | `c` `.` `x` `s` | in a tour: its chapters; the step that teaches the cursor's line; more about this step; the box under or beside the code |
 | `f` | how the data changes: along the tour, or along the way you came |
-| `?` | ask Claude about this block; again to ask further. `A`: earlier questions here |
+| `a` | ask Claude about this block; again to ask further. `A`: earlier questions here |
 | `mu` `mx` `mm` | block understood; to fix, with a remark; clear. `U`: next block without a mark |
 | `e` | the files by folder, beside the code, which shows the one you are on: arrows move, typing narrows, Enter opens, Esc goes back. `3/18`: blocks understood, `✗`: some to fix, `-`: not explained |
 | `gt` `gT` | next, previous file |
 | `Ctrl-^` | the file you were in before; again: back. A file opens where you left it |
 | `p` `o` | find a function; a function of this file |
 | `s` `<` `>` | swap the sides, change their widths (remembered in `~/.config/gloss.json`) |
-| `H` `:q` | all keys; quit |
+| `:q` | quit |
 
 In the margin of the code: `·` a block starts, `✓` understood, `✗` to fix, `~` understood, but the code has changed since. Underlined names can be followed.
 
