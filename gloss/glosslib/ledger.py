@@ -11,7 +11,7 @@ NAME = "numbers.json"
 KINDS = {                                       # letter, colour, what it is
     "random": ("R", "watch", "random number"), "data": ("D", "out", "from the dataset"), "weight": ("W", "tour", "trained weights"), "setting": ("S", "title", "setting"), "result": ("=", "in", "computed")}
 KEYS = [("numbers", "THE NUMBERS", [("↑ ↓  j k", "the number before, the next"), ("1 … 9", "go to what it is made from: the frame with that number"), ("u", "go to where it is used"), ("Backspace", "back to where you came from"),
-                                    ("Space  [ ]", "next stage; stage before, next"), ("x", "all values of the array; again: back"), ("Enter", "the line of code that computes it; v there: back here"), ("/", "find a number by its name"),
+                                    ("Space  [ ]", "next stage; stage before, next"), ("x", "all values of the array; again: back"), ("m", "only the maths, with frames for what goes in; again: in the code"), ("o", "for data and weights: the code of the training that made it; again: back"), ("l", "the list of all numbers at the left, on or off"), ("Enter", "leave, at this line of the code; v there: back here"), ("/", "find a number by its name"),
                                     ("!", "next one that does not agree: ✗ or !"), ("J K", "scroll"), ("v  Esc", "back to the code")]),
         ("", "THE LETTERS", [(l, what) for l, _, what in KINDS.values()]),
         ("", "THE COMPARISON", [("✓ redone", "a second calculation of its own, from the files and the seed, gives the same"), ("✓ dataset", "made again from the dataset, it is the same"), ("✓ FLUKA", "the network's chances are those of the dataset, within its errors"),
@@ -43,13 +43,17 @@ def load(p, have=None):
     d.setdefault("title", "The numbers of a run")
     d.setdefault("stages", [{"name": "All numbers"}])
     for i in d["items"]:                        # what a program may leave out
-        for k, v in (("stage", 0), ("kind", "result"), ("value", ""), ("symbol", ""), ("unit", ""), ("say", ""), ("math", []), ("put", []), ("of", []), ("checks", []), ("chart", None), ("at", None)):
+        for k, v in (("stage", 0), ("kind", "result"), ("value", ""), ("symbol", ""), ("unit", ""), ("say", ""), ("math", []), ("put", []), ("of", []), ("checks", []), ("chart", None), ("at", None), ("made", None), ("runs", []), ("begin", False), ("code", [])):
             i.setdefault(k, v)
         i.setdefault("name", str(i["id"]))
         i["kind"] = i["kind"] if i["kind"] in KINDS else "result"
         i["at"] = i["at"] and (list(i["at"]) + [None])[:3]
+        i["made"] = i["made"] and (list(i["made"]) + [None])[:3]
+        i["runs"] = i["runs"] if all(isinstance(e, int) and 0 <= e < len(d.get("events", ())) for e in i["runs"]) else []
         i["stage"] = i["stage"] if i["stage"] in range(len(d["stages"])) else 0
     d["items"].sort(key=lambda i: i["stage"])
+    d.setdefault("calls", [])
+    d.setdefault("events", [])
     known = {i["id"] for i in d["items"]}
     for i in d["items"]:
         i["of"] = [(list(o) + [""])[:2] for o in i["of"] if o[0] in known]
@@ -284,8 +288,10 @@ def show(r):
         r.msg = "no numbers for this project yet: README.md, \"The numbers\""
         return
     if not hasattr(r, "number_back"):
+        r.number_math, r.number_list = False, False
         r.number_back = []                      # the way through the numbers, kept while one looks at the code
-    at, back, top, whole, msg = min(here(r, d, getattr(r, "number", None)), len(d["items"]) - 1), r.number_back, 0, False, ""
+    from . import flow
+    at, back, top, whole, made, msg = min(here(r, d, getattr(r, "number", None)), len(d["items"]) - 1), r.number_back, 0, False, False, ""
     while True:
         d = r.numbers = load(r.p, d) or d
         at = max(0, min(at, len(d["items"]) - 1))
@@ -299,7 +305,12 @@ def show(r):
         good = (f" {sum(checks)} of {len(checks)} calculated right " if w > 90 else f" {sum(checks)}/{len(checks)} ✓ ") + (f"  ! {off} not like FLUKA " if off else "")
         r.scr.put(0, 0, f" {d['title']}", S["status"], w)
         r.scr.put(0, w - len(good), good, S["fix" if not all(checks) else "watch" if off else "ok"] | curses.A_REVERSE)
-        lw = 0 if w < 112 else min(w * 36 // 100, 58)
+        spot = None if r.number_math or whole and i.get("values") else flow.place(d, i, made)
+        file = spot and next((f for f in r.p.files if f.rel == spot["file"]), None)
+        text = (i["made"] if made else i["at"]) or [None, 0, None]
+        if file and (max(spot["lines"]) > len(file.lines) or text[2] is not None and file.lines[text[1] - 1].strip() != text[2]):
+            file = None                         # the code has changed: only the maths
+        lw = 0 if w < 112 or not (r.number_list or not file) else min(w * 30 // 100, 50) if file else min(w * 36 // 100, 58)
         rows, x = max(h - 1 - r.foot(), 1), lw + 2 if lw else 1
         if lw:
             left, cur = side(d, at, lw, i["stage"])
@@ -309,15 +320,31 @@ def show(r):
             for y in range(rows):
                 r.scr.put(y + 1, lw, "│", S["rule"])
         room = w - x - 1
-        body = table(i, room) if whole and i.get("values") else card(d, i, room)
-        if not lw:
+        head = base = 0
+        if file:
+            body, a, b = flow.page(d, i, file, r.data(file)["spans"], room, made)
+            mine = [j for j, q in enumerate(d["items"]) if q["stage"] == i["stage"]]
+            way = " ▸ ".join(flow.path(d, spot)) or "in the training"
+            bar = [("title", f"{i['stage'] + 1}/{len(d['stages'])} {d['stages'][i['stage']]['name']}"), ("dim", f"  {mine.index(at) + 1} of {len(mine)}")]
+            code = f"{spot['file']}   {way}"
+            for t in fit(code, room) if sum(len(q) for _, q in bar) + len(code) + 4 > room else [None]:
+                if t is not None:
+                    put(r.scr, 2 + head, x, [("tour", t)])
+                    head += 1
+            put(r.scr, 1, x, bar + ([] if head else [("text", " " * (room - sum(len(q) for _, q in bar) - len(code))), ("tour", code)]))
+            head, rows = head + 1, max(rows - head - 1, 1)
+            base = max(a - 1, 0) if b - a + 2 > rows else max(min(a - rows // 4, len(body) - rows), b - rows + 2, 0)      # the line and its box in sight
+            top += base
+        else:
+            body = table(i, room) if whole and i.get("values") else card(d, i, room)
+        if not lw and not file:
             mine = [j for j, q in enumerate(d["items"]) if q["stage"] == i["stage"]]
             body = [[("title", t)] for t in fit(f"{i['stage'] + 1}/{len(d['stages'])} {d['stages'][i['stage']]['name']}  ·  {mine.index(at) + 1} of {len(mine)}", room)] + [[]] + body
         top = max(0, min(top, len(body) - rows))
         for y, row in enumerate(body[top:top + rows]):
-            put(r.scr, y + 1, x, row)
+            put(r.scr, y + 1 + head, x, row)
         below = len(body) - rows - top
-        if i["at"] and not msg:
+        if i["at"] and not msg and not file:
             f = next((f for f in r.p.files if f.rel == i["at"][0]), None)
             if not f or i["at"][1] > len(f.lines) or i["at"][2] is not None and f.lines[i["at"][1] - 1].strip() != i["at"][2]:
                 msg = "the code has changed since these numbers were made: make them again"
@@ -327,7 +354,7 @@ def show(r):
                 t = f" {'▼ ' + str(below) + ' more rows: J' if below > 0 else '▲ K'} "
                 r.scr.put(h - 2, max(w - len(t), 0), t, S["status"])
         r.bar([("↑ ↓", "move")] + ([("1" + (f"…{len(i['of'])}" if len(i["of"]) > 1 else ""), "made from")] if i["of"] else []) + ([("u", "used in")] if d["used"][i["id"]] else []) + ([("Backspace", "back")] if back else []) + ([("x", "the number" if whole else "all values")] if i.get("values") else [])
-              + ([("Enter", "code")] if i["at"] else []) + [("Space", "next stage"), ("/", "find"), ("v", "leave")])
+              + ([("o", "back to the run" if made else "how it was made")] if i["made"] else []) + [("m", "in the code" if r.number_math else "only maths")] + [("Space", "next stage"), ("/", "find"), ("l", "list")] + ([("Enter", "to this line")] if i["at"] else []) + [("v", "leave")])
         r.win.refresh()
         k, msg, was = r.key(), "", at
         stages = [next(j for j, q in enumerate(d["items"]) if q["stage"] == s) for s in range(len(d["stages"])) if any(q["stage"] == s for q in d["items"])]
@@ -374,7 +401,15 @@ def show(r):
             at = next((j for j in bad if j > at), bad[0] if bad else at)
             msg = "" if bad else "all comparisons agree"
         elif k == "x" and i.get("values"):
-            whole, top = not whole, 0
+            whole, top, base = not whole, 0, 0
+        elif k == "m":
+            r.number_math, top, base = not r.number_math, 0, 0
+        elif k == "l":
+            r.number_list = not r.number_list
+            msg = "the list needs a window of 112 columns" if w < 112 else ""
+        elif k == "o":
+            made = not made and bool(i["made"])
+            top, base, msg = 0, 0, "" if i["made"] else "nothing from the training: this is computed in the run"
         elif k == "ENTER" and i["at"]:
             f = next((f for f in r.p.files if f.rel == i["at"][0]), None)
             if f:
@@ -382,8 +417,9 @@ def show(r):
                 r.msg = f"computes: {i['name']}   (v: back to the numbers)"
                 return
         at = max(0, min(at, len(d["items"]) - 1))
+        top -= base if file else 0              # how far one has scrolled away from the line
         if at != was:
-            top, whole = 0, False
+            top, whole, made = 0, False, False
 
 
 def put(scr, y, x, row):

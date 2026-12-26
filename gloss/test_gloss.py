@@ -10,7 +10,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glosslib import ledger, lesson, llm, pic, ui  # noqa: E402
+from glosslib import flow, ledger, lesson, llm, pic, ui  # noqa: E402
 from glosslib.index import Project  # noqa: E402
 from glosslib.notes import Notes  # noqa: E402
 
@@ -429,6 +429,57 @@ class Numbers(Screen):
         self.assertEqual([ledger.verdict(i) for i in d["items"]], ["✓", "", "", "✗", ""])
         right, off = {"kind": "redo", "ok": True}, {"kind": "fluka", "ok": False}
         self.assertEqual([ledger.verdict({"checks": c}) for c in ([right, off], [off, dict(right, ok=False)], [right])], ["!", "✗", "✓"])
+
+    def test_the_numbers_stand_in_the_code(self):
+        """The function with what each line gave, the formula under the line that does it, and never a value from later."""
+        self.write()
+        with open(ledger.path(self.p)) as f:
+            d = json.load(f)
+        a, first = "src/pk/a.py", self.line("src/pk/a.py", "def run(x):")
+        t, h = self.line(a, "t = T(x)"), self.line(a, "return t.work(LIMIT)")
+        d["calls"] = [{"fn": "main", "file": a, "from": 1, "by": None, "line": 1}, {"fn": "A.run", "file": a, "from": first, "by": 0, "line": 1}]
+        d["events"] = [[1, 2, 1, t, [["x", "0.25"]], [["t", "77.5"]]], [3, 4, 1, t + 1, [], [["q", "88.5"]]], [5, 6, 1, h, [["LIMIT", "3"]], [["returns", "99.5"]]]]
+        y, e = d["items"][3], d["items"][4]
+        y.update(runs=[0], code=[["u", "x", "0.25"]], made=[a, self.line(a, "def lonely():"), "def lonely():"])
+        e.update(runs=[2], begin=True, at=[a, h, "return t.work(LIMIT)"])
+        with open(ledger.path(self.p), "w") as f:
+            json.dump(d, f)
+        r = self.reader(h=44, w=160)
+
+        def page(keys):
+            """What the view shows after these keys."""
+            seen = []
+            r.win.refresh = lambda: seen.append("\n".join(r.win.text()))
+            self.press(r, "v" + keys + "v")
+            return [q for q in seen if q.startswith(" A run")][-1]
+        text = page("/The result\n")
+        for q in ("main ▸ run", "t = T(x)", "t = 77.5", "x = 0.25", "f(0.25) = 3", "✓ redone: the same", "goes into: An energy", "return t.work(LIMIT)"):
+            self.assertIn(q, text)
+        self.assertNotIn("88.5", text)                                          # the line below has not run yet
+        self.assertLess(text.index("t = T(x)"), text.index("f(0.25) = 3"))      # the formula is under its line
+        self.assertLess(text.index("f(0.25) = 3"), text.index("helper(x)"))
+        text = page("/An energy\n")
+        self.assertIn("q = 88.5", text)
+        self.assertIn("LIMIT = 3", text)
+        self.assertNotIn("99.5", text)                                          # shown before the line has run
+        text = page("/The result\no")
+        self.assertIn("def lonely():", text)
+        self.assertIn("This is where the training made it", text)
+        text = page("/The result\nm")
+        self.assertIn("goes into: An energy", text)
+        self.assertNotIn("t = 77.5", text)
+        self.assertIn("t = 77.5", page("m"))
+        got = ledger.load(self.p)
+        spans = r.data(r.f)["spans"]
+        for w in (44, 60, 90, 130, 170):
+            for i in got["items"]:
+                for made in (False, True) if i["made"] else (False,):
+                    if flow.place(got, i, made):
+                        for row in flow.page(got, i, r.f, spans, w, made)[0]:
+                            self.assertLessEqual(len("".join(q for _, q in row).rstrip()), w, (w, i["id"]))
+        for h_, w_ in ((14, 50), (24, 80), (50, 170)):
+            r = self.reader(h=h_, w=w_)
+            self.press(r, "v[[jjjjJJKKlxmxolv")
 
     def test_old_code_and_poor_files(self):
         self.write()

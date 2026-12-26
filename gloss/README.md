@@ -117,25 +117,29 @@ A tour asks Claude once per chapter. For bibim, one decay is about 530 different
 
 ## The numbers
 
-A tour follows the code. `v` follows the **numbers** of a run instead: for each one, what it is made of, the formula with the real values in it, and the same number calculated a second time.
+A tour explains the code. `v` follows the **numbers** of one run through it: the function that is running, what each of its lines gave, and under the line that computes a number, the formula with the values in it.
 
 ```
- =  Bin of N   computed
+ 3/8 How many particles reach the boundary  9 of 13        src/bibim/fast.py   generate ▸ sample ▸ _batch ▸ multiplicity
 
- ┌─ 1  = ───────────────┐  ┌─ 2  R ───────────────┐
- │ Chances of N         │  │ Random number        │
- │ p = 40 chances       │  │ u1 = 0.55596         │
- └──────────┬───────────┘  └──────────┬───────────┘
-            └────────────┬────────────┘
-                         ▼
- ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
- ┃ b = the first bin with C_b ≥ u1                      ┃
- ┃ C[1] = 0.494258  <  u1 = 0.55596  ≤  C[2] = 0.583947 ┃
- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ 369       p = torch.softmax(_mlp((z / Z_SCALE_CM).float()...      ▏ p = [0.338815, 0.155443, 0.0896895, …]  1 × 40
+ 370 ▶     c = torch.cumsum(p, 1)                                  ▏ c = [0.338815, 0.494258, 0.583947, …]  1 × 40
+ 371       u = torch.rand((z.shape[0], 2), ...                     ▏ u = [0.55596, 0.442023]  1 × 2
+ 372 ▶     b = (u[:, :1] > c / c[:, -1:]).sum(1)                   ▏ b = 2
+ ┏━ = Bin of N computed ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ ┃ b = the first bin with C_b ≥ u1                      │ made from                      ┃
+ ┃   C[1] = 0.494258  <  u1 = 0.55596  ≤  C[2] = 0.584  │  1  =  Chances of N   line 369 ┃
+ ┃ in the code                                          │  2  R  Random number  line 371 ┃
+ ┃   u1   u[:, :1] = 0.55596                            │                                ┃
+ ┃ ✓ redone: the same                                                                    ┃
+ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ 373       lo, hi = self.n_lo[b], self.n_hi[b]
 ```
+
+Lines that have not run yet have no value. `↓` goes to the next number, and so through the code. `m` shows only the maths, `o` the code of the training that made a table or weights, `l` a list of all numbers.
 
 The letters say where a number comes from: `R` random, `D` a dataset, `W` trained weights, `S` a setting, `=` computed. `1` to `9` go to what it is made from, `u` to where it is used, Backspace back. `x` shows
-all values of an array, Enter the line of code, `!` the next comparison that does not agree. `?` has the rest. On a line of code, `v` opens the number that the line computes.
+all values of an array, Enter leaves at the line of code, `!` the next comparison that does not agree. `?` has the rest. On a line of code, `v` opens the number that the line computes.
 
 gloss only shows these numbers. A program of the project works them out and writes `.gloss/numbers.json`, because only the project knows its formulas:
 
@@ -147,7 +151,15 @@ gloss only shows these numbers. A program of the project works them out and writ
             "checks": [{"kind": "redo | data | fluka", "how": "...", "run": "3", "redo": "3", "n": 1, "diff": 0.0, "limit": 0.0, "ok": true}]}]}
 ```
 
-Only `id` is needed. `chart` may hold bars (`{"head": [...], "rows": [[name, share, reference or null, its error, is it this one]]}`), a ruler from 0 to 1 (`{"ruler": [[name, from, to]], "at": u}`) or a distribution
+Only `id` is needed. To show a number in the code, the file also holds the run, written while it happens:
+
+```
+"calls":  [{"fn": "multiplicity", "file": "src/file.py", "from": 366, "by": index of the calling one or null, "line": the line there}],
+"events": [[begin, end, index of the call, line, [["name", "value before"]], [["name", "value after"]]]],
+```
+
+`begin` and `end` count upwards through the run. An item then has `"runs": [indices of the events that compute it]`, `"begin": true` if it is what goes into the last of them, `"code": [["symbol", "what the code calls it", "value"]]`, and `"made": [file,
+line, text]` for the code outside the run that made it. `chart` may hold bars (`{"head": [...], "rows": [[name, share, reference or null, its error, is it this one]]}`), a ruler from 0 to 1 (`{"ruler": [[name, from, to]], "at": u}`) or a distribution
 (`{"hist": [...], "from": a, "to": b, "at": value, "axis": "...", "head": "..."}`). A comparison is worth as much as the second calculation is independent: it should not call the code that it checks.
 
 ## What comes from where
