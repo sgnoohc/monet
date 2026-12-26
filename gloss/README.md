@@ -77,7 +77,7 @@ Between the lines that it explains, a tour follows the run literally. An arrow b
 
 | | |
 |---|---|
-| `┌─ │ └▶` | the run goes on, down or back up; `◀ from line 529`: from a place that the window does not show; `═▶`: from another file |
+| `┏━━━ ┃ ┗━━▶` | the run goes on, down or back up; `◀ from line 529`: from a place that the window does not show; `═══▶`: from another file. The upper edge of the box says it in words: `line 26 ━━ jumps ━━▶ line 28` |
 | `→ Into f` | a stop of its own when the run enters a function: who called it, and what it is given |
 | `← Back in f` | ... when it comes back: what the function gave back, and what the waiting line makes of it |
 | `↻` | lines that were explained before run again, such as the other rounds of a loop: which, how often and in what order |

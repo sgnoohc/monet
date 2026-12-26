@@ -12,6 +12,7 @@ from . import lesson, llm, pic, style
 from .style import STYLES as S
 
 CONFIG = os.path.expanduser("~/.config/gloss.json")
+LANE = 6                                        # columns of the arrows beside the code
 WORD = re.compile(r"\w+|[^\w\s]+")
 KEYS = """MOVE                                       FOLLOW THE CODE
  j k h l w b 0 $   as in vim, with counts    gd or Enter  go to the function under the cursor
@@ -101,6 +102,7 @@ class Reader:
         self.hits, self.hit, self.typed = [], 0, ""       # of a search in the whole project: [(file, line, column, where, text)]
         self.cache = {}
         self.panel = 0                          # columns that the list of files takes at the left while it is open
+        self.born = self.age()
         self.places, self.other = {}, None      # where each file was left: {path: (y, x, top)}; the file before this one
 
     # ------------------------------------------------------------------------------------------------------------ position
@@ -244,7 +246,7 @@ class Reader:
         self.win.refresh()
 
     def gutter(self):
-        return ((len(str(max(len(self.f.lines), 1))) + 3) if self.cfg["numbers"] else 2) + (3 if self.boxed() else 0)
+        return ((len(str(max(len(self.f.lines), 1))) + 3) if self.cfg["numbers"] else 2) + (LANE if self.boxed() else 0)
 
     def draw_head(self, w):
         u = self.unit
@@ -259,7 +261,7 @@ class Reader:
             self.scr.put(0, max(len(left) + 2, w - len(right)), right, S["status"])
 
     def draw_code(self, y, x, w, i, here):
-        num, d = self.gutter() - (3 if self.boxed() else 0), self.data()
+        num, d = self.gutter() - (LANE if self.boxed() else 0), self.data()
         text = self.f.lines[i]
         room = w - num
         self.left = max(0, self.x - room + 4) if i == self.y and self.x >= room - 2 else self.left if self.x >= room - 2 else 0
@@ -272,7 +274,7 @@ class Reader:
             self.scr.put(y, x, f"{i + 1:{num - 3}d}", S["tour"] | curses.A_REVERSE if on else S["title"] if i == self.y else S["lineno"])
         if self.boxed():
             sign, st = ("▶", self.colour()) if on else ("↻", "watch") if i + 1 in self.redo else ("×", "dim") if i + 1 in self.idle else ("•", "dim") if i + 1 in self.known else (" ", "dim")
-            self.scr.put(y, x + num, self.lane.get(i + 1, ""), S[self.colour()])
+            self.scr.put(y, x + num, self.lane.get(i + 1, ""), S[self.colour()] | curses.A_BOLD)
         self.scr.put(y, x + num - 2, sign, S[st])
         num, room = self.gutter(), w - self.gutter()
         if self.boxed() and i + 1 in self.tags:
@@ -325,6 +327,17 @@ class Reader:
         """Of the arrow and the box: how the run came to this step."""
         return {"enter": "in", "return": "out", "loop": "watch"}.get((self.tour["steps"][self.step].get("arrow") or {}).get("kind"), "tour")
 
+    def came(self, s):
+        """The arrow in words, for the upper edge of the box."""
+        arrow, u = s.get("arrow"), self.p.units.get(s["unit"])
+        other = self.p.units.get((arrow or {}).get("unit"))
+        if u is None or other is None:
+            return "same line" if arrow is None and s["kind"] == "line" and self.tour.get("idle") is not None else ""
+        a, b = other.start + arrow["line"], u.start + s["line"]
+        there = f"{other.file.rel.rsplit('/', 1)[-1]} " if other.file is not u.file else ""
+        word = {"enter": "calls", "return": "back", "loop": "up again"}.get(arrow["kind"], "next line" if b == a + 1 else "jumps")
+        return f"{there}line {a} ━━ {word} ━━▶ line {b}"
+
     def trail(self):
         """What the tour draws beside the code: the arrow from the line before, why lines were passed, what was explained, runs again, or never ran."""
         self.lane, self.tags, self.redo, self.idle, self.known = {}, {}, set(), set(), set()
@@ -346,12 +359,12 @@ class Reader:
             return
         a = other.start + arrow["line"]
         if other.file is not self.f:
-            self.lane[b] = "═▶"
+            self.lane[b] = "═══▶"
             self.tags[b] = f"◀ from {other.file.rel.rsplit('/', 1)[-1]} line {a}"
         elif a != b:
             down = a < b
-            self.lane = {l: "│" for l in range(min(a, b) + 1, max(a, b))}
-            self.lane[a], self.lane[b] = "┌─" if down else "└─", "└▶" if down else "┌▶"
+            self.lane = {l: "┃" for l in range(min(a, b) + 1, max(a, b))}
+            self.lane[a], self.lane[b] = "┏━━━" if down else "┗━━━", "┗━━▶" if down else "┏━━▶"
             if not self.top < a <= self.top + self.rows():
                 self.tags[b] = f"◀ from line {a}"
         for x, y, reason in s.get("passed", ()):
@@ -391,7 +404,7 @@ class Reader:
         """(title, rows of text, rows of the picture) of a step: what is to be read, and nothing else. After x: the rest instead."""
         t = self.tour
         if s["kind"] == "start":
-            signs = ["Beside the code:", "", " ▶      the line that the box is about", " ┌─", " │      the way from the line before to this one", " └▶", " ┊      lines that the run passes, and why", " ↻      lines that run again", " •      lines explained already", " ×      lines that never ran", "",
+            signs = ["Beside the code:", "", " ▶      the line that the box is about", " ┏━━━", " ┃      the way from the line before to this one", " ┗━━▶", " ┊      lines that the run passes, and why", " ↻      lines that run again", " •      lines explained already", " ×      lines that never ran", "",
                      "The box and its arrow:", "", " →      the run goes into a function", " ←      it comes back from one", " ↻      it goes back up, or repeats lines"]
             return t["title"], self.sentences(s["text"], w), [("pic", l) for l in signs] if t.get("idle") is not None else []
         if s["kind"] == "move" and not self.more:
@@ -427,6 +440,9 @@ class Reader:
         edge = S[self.colour()]
         self.scr.put(y, x, "┏" + "━" * (w - 2) + "┓", edge)
         self.scr.put(y, x + 2, f" {title[:w - 8]} ", edge | curses.A_REVERSE)
+        come = self.came(s)
+        if come and len(title) + len(come) + 12 < w:
+            self.scr.put(y, x + w - len(come) - 4, f" {come} ", edge)
         for r in range(rows):
             self.scr.put(y + 1 + r, x, "┃", edge)
             self.scr.put(y + 1 + r, x + w - 1, "┃", edge)
@@ -585,7 +601,17 @@ class Reader:
         if self.scroll + rows < len(out):
             self.scr.put(rows, x, f"… {len(out) - self.scroll - rows + 1} more lines: {key}", S["dim"], w)
 
+    @staticmethod
+    def age():
+        d = os.path.dirname(os.path.abspath(__file__))
+        try:
+            return max(os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(".py"))
+        except OSError:
+            return 0
+
     def draw_foot(self, y, w):
+        if not self.msg and self.age() > self.born:
+            self.msg = "gloss itself was updated: leave with :q and start it again to get the new version"
         if self.boxed():
             old = "The code changed since this tour was made: lines and numbers may be off." if self.changed(self.tour["steps"][self.step]) else ""
             self.scr.put(y, 0, " " + (self.msg or old or "Space next   Backspace back   c chapters   . the step of this line   s box beside or under   T leave the tour"), S["status"], w)
@@ -958,7 +984,7 @@ class Reader:
 
     # -------------------------------------------------------------------------------------------------------------- tours
     def tours(self):
-        size = lambda t: f"{len(t['chapters'])} chapters, line by line" if t.get("chapters") else f"{len(t['steps'])} steps, made before tours went line by line"
+        size = lambda t: f"{len(t['chapters'])} chapters, line by line" if t.get("chapters") else f"OLDER, no arrows: {len(t['steps'])} steps"
         items = [(f"{t['title']}   ({size(t)})  {t['question']}", t) for t in reversed(self.notes.tours)]
         t = self.pick("Guided tours", items + [("+ a new tour that starts at this function ...", "new")])
         if t == "new":
@@ -972,6 +998,8 @@ class Reader:
                 if "kind" not in s:
                     s.update({"kind": "line", "end": s["line"], "from": 0, "to": 10 ** 6, "chapter": 0, "way": [s["unit"].partition(":")[2]], "pic": s["data"].split("\n") if s["data"] else []})
             t.setdefault("chapters", [])
+            if t.get("idle") is None:
+                self.msg = "This is an OLDER tour, without arrows. t shows the others; `gloss tour ... --run` makes a new one."
             self.tour, self.step, self.kept = t, 0, None
             self.at_step()
 
