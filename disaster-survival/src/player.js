@@ -33,8 +33,8 @@ function dress(tint) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (tint.plain) g.setAttribute('denim', new THREE.BufferAttribute(new Float32Array(n), 1)); return g;
 }
 
-// TEMPORARY, to get through the story quickly while it is being made: how many times faster than normal the player walks. 1 is the real speed.
-export const FAST = 5;
+// How many times faster than normal the player walks. 1 is the real speed; `?speed=5` in the address is handy for trying things quickly.
+export const FAST = 1;
 export class Player {
   constructor(scene, phys, start, tint) {
     this.tint = tint; this.phys = phys; this.pos = V3(start.x, 0, start.z); this.pos.y = phys.floorAt(start.x, start.z);

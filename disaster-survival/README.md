@@ -98,7 +98,7 @@ light does not match the house, this step was missed.
 - `?cam=x,y,height,yaw,pitch,fov` fixes the camera for screenshots, e.g. `?cam=30,-30,5.5,12,3`.
 - `?open` opens every door.
 - `?airport` starts at the airport, `?airport=gates` after security.
-- The player walks 5 times faster than normal for now, to try things quickly (`FAST` in `src/player.js`; set it to 1 for the real speed). `?speed=1` gives the real speed once.
+- `?speed=5` makes the player walk 5 times faster, to try things quickly.
 - `?plane=1` starts in the jet bridge of the plane at gate 1; 2 and 3 are the other two.
 - `?arrival` starts at the second airport, `?arrival=cars` across from the rental cars.
 - `?road` starts at the intersection, `?final` in the car at the last airport, `?final=inside` after returning it, `?final=gates` after security, `?home` at the end. Add `&car=0`, `1` or `2` to pick the car.
