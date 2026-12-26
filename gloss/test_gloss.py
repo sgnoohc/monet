@@ -540,29 +540,29 @@ class Lesson(Screen):
     def test_depths(self):
         t, _ = self.tour()
         r = self.reader(h=50, w=160)
-        rows = lambda: [l.rstrip() for l in r.win.text()[1:r.head() - 1]]
+        strip = lambda: [l.rstrip() for l in r.win.text()[50 - 7:50 - 2]]
         self.press(r, "t\n1\n")
         self.assertEqual([len(r.stops(n)) for n in (1, 2, 3, 4)], [2, 4, 6, len(t["steps"])])
         for n in (1, 2, 3):
             self.assertLessEqual(set(r.stops(n)), set(r.stops(n + 1)))
         self.press(r, " ")
-        self.assertEqual(rows()[:2], ["      Part 1/1  All of it", "  +   └─  2 chapters  One"])
+        self.assertTrue(strip()[0].startswith("┏━ ▂ Big picture ━"))
+        self.assertRegex(strip()[1], r"^┃ Part 1/1 +┃   \+   │ 2 chapters +│ +│ 2 key lines +│ +│ \d+ steps +│$")
+        self.assertRegex(strip()[2], r"^┃ All of it +┃ ━━━━▶ │ One ")
         self.press(r, "+")                                                      # into the part
         self.assertEqual((r.level(), t["steps"][r.step]["head"]), (2, "One"))
         self.assertIn("At its end", "\n".join(r.win.text()))
-        self.assertTrue(rows()[0].startswith("  -   Part 1/1"))
-        self.assertIn("Chapter 1/2", rows()[1])
-        self.assertTrue(rows()[2].startswith("  +") and "1 key line " in rows()[2])
+        self.assertRegex(strip()[1], r"^│ Part 1/1 +│   -   ┃ Chapter 1/2 +┃   \+   │ 1 key line ")
+        self.assertRegex(strip()[2], r"^│ All of it +│ ◀━━━━ ┃ One +┃ ━━━━▶ │ ")
         self.press(r, "+")
         self.assertEqual((r.level(), t["steps"][r.step].get("key")), (3, True))
         self.assertIn("later ━━▶", "\n".join(r.win.text()))
         key = r.step
         self.press(r, "+")                                                      # what leads to that line
         self.assertEqual((r.level(), t["steps"][r.step]["head"]), (4, "→ Into run"))
-        self.assertTrue(rows()[2].startswith("  -") and "Key line 1/1" in rows()[2])
-        self.assertIn("Step 1/", rows()[3])
+        self.assertRegex(strip()[1], r"│ Key line 1/1 +│   -   ┃ Step 1/\d+ +┃$")
         self.press(r, " +")
-        self.assertIn("nothing inside", r.msg)
+        self.assertIn("no more detail", r.msg)
         here = r.step
         self.press(r, "-")
         self.assertEqual((r.level(), r.step), (3, key))
@@ -576,33 +576,34 @@ class Lesson(Screen):
         self.press(r, ".")                                                      # a line that only the deepest level explains
         self.assertEqual((r.level(), t["steps"][r.step]["unit"]), (4, "pk.b:helper"))
 
-    def test_the_tree_everywhere(self):
-        """At every step of every level: - goes one row out, + from there comes back, and the rows are the same in each window."""
+    def test_the_levels_everywhere(self):
+        """At every step of every level: - and + move one frame, to a step of that level; - and then + come back; one frame is bright."""
         t, _ = self.tour()
         for parts, key in ((True, True), (False, True), (True, False), (False, False)):
             steps = [{k: v for k, v in s.items() if key or k != "key"} for s in t["steps"] if parts or s["kind"] != "part"]
-            r = self.reader(h=50, w=160)
-            r.tour = dict(t, steps=steps)
-            for level in r.depths():
-                r.cfg["depth"] = level
-                for i in list(r.stops()):
-                    r.cfg["depth"], r.step = level, i
-                    r.at_step()
-                    r.draw()
-                    tree, row = r.tree(), r.row()
-                    if len(r.depths()) > 1:
-                        self.assertEqual([n for n, *_ in tree], r.depths())
-                        self.assertEqual([n for n, *_, here in tree if here], [row] if row else [])
-                    for n, _, what, _, _ in tree:
-                        if n <= row:
-                            self.assertRegex(what, r" \d+/\d+$")
-                    out = r.way_out()
-                    r.deeper(-1)
-                    if out is None or out == (row, i):
-                        continue
-                    self.assertEqual(r.row(), max(n for n in r.depths() if n < row))
-                    r.deeper(1)
-                    self.assertEqual((r.row(), r.step), (row, i))
+            for h, w in ((50, 160), (34, 80), (20, 60)):
+                r = self.reader(h=h, w=w)
+                r.tour = dict(t, steps=steps)
+                all = r.depths()
+                for level in all:
+                    for i in list(r.stops(level)):
+                        for d in (1, -1):
+                            r.cfg["depth"], r.step = level, i
+                            r.at_step()
+                            r.draw()
+                            rows = r.ladder()
+                            self.assertEqual([n for n, *_, on in rows if on], [level])
+                            self.assertEqual([k for _, k, *_ in rows], ["-" if all.index(n) == all.index(level) - 1 else "+" if all.index(n) == all.index(level) + 1 else "" for n in all])
+                            r.deeper(d)
+                            if 0 <= all.index(level) + d < len(all):
+                                self.assertEqual(r.level(), all[all.index(level) + d])
+                                self.assertIn(r.step, r.stops())
+                                if d < 0:
+                                    self.assertLessEqual(r.tour["steps"][r.step]["chapter"], r.tour["steps"][i]["chapter"])
+                                    r.deeper(1)
+                                    self.assertEqual((r.level(), r.step), (level, i))
+                            else:
+                                self.assertEqual((r.level(), r.step), (level, i))
 
     def test_keys_are_always_shown(self):
         self.tour()
@@ -620,7 +621,7 @@ class Lesson(Screen):
             self.assertIn("? all keys", last())
             self.press(r, "mu")
             self.assertIn("x to fix", seen[-1][1])
-            for keys, there in (("t\n4\n", "Space "), ("  ", "+ in"), ("G", "Space back to the step"), ("T", "] [ block")):
+            for keys, there in (("t\n4\n", "Space "), ("  ", "- less"), ("G", "Space back to the step"), ("T", "] [ block")):
                 self.press(r, keys)
                 self.assertIn(there, last(), keys)
                 self.assertIn("? all keys", last())
@@ -676,15 +677,15 @@ class Lesson(Screen):
                 if s["kind"] == "line" and self.p.units[s["unit"]].start + s["line"] == 46:
                     break
                 self.press(r, " ")
-            top = "\n".join(r.win.text()[r.head():r.head() + r.rows()])
+            top = "\n".join(r.win.text()[1:1 + r.rows()])
             for q in words:
                 self.assertIn(q, top)
             self.press(r, " ")
             self.assertIn("→ Into g", "\n".join(r.win.text()))
-            got = "\n".join(r.win.text()[r.head() + r.rows():])
+            got = "\n".join(r.win.text()[1 + r.rows():h - r.strip() - 2])
             while r.below:
                 self.press(r, " ")
-                got += "\n".join(r.win.text()[r.head() + r.rows():])
+                got += "\n".join(r.win.text()[1 + r.rows():h - r.strip() - 2])
             for q in words:
                 self.assertIn(q, got)
 

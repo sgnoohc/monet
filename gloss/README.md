@@ -74,22 +74,23 @@ in a job, `srun ... gloss tour ...`). A line taken again in a loop shows its val
 
 | depth | |
 |---|---|
-| 1 The big picture | the stages of the run, in everyday words |
+| 1 Big picture | the stages of the run, in everyday words |
 | 2 Chapters | what each piece of the code achieves, and where it gets to |
 | 3 Key lines | also the few lines in each chapter that do the work |
 | 4 Every line | everything that ran, with every way in, out and around |
 
-The tour is a tree, and the top of the window shows where you are in it:
+A strip under the box shows the levels side by side, with more detail to the right. The bright frame is the level you are on; `-` and `+` point to where they lead:
 
 ```
- -  Part 1/9  Load the trained model
-     └─ Chapter 3/49  Read and flatten the settings          <- highlighted: you are here
- +       └─ 3 key lines  Turn the text into a dictionary
-             └─ 27 steps
+┌─ ▂ Big picture ────────┐       ┏━ ▄ Chapters ━━━━━━━━━━━┓       ┌─ ▆ Key lines ──────────┐       ┌─ █ Every line ─────────┐
+│ Part 4/9               │   -   ┃ Chapter 26/49          ┃   +   │ 3 key lines            │       │ 20 steps               │
+│ Draw how many          │ ◀━━━━ ┃ Seed and enter the     ┃ ━━━━▶ │ Turn the seed into a   │       │ Enter the sampler      │
+│ particles arrive       │       ┃ sampler                ┃       │ generator              │       │                        │
+└────────────────────────┘       ┗━━━━━━━━━━━━━━━━━━━━━━━━┛       └────────────────────────┘       └────────────────────────┘
 ```
 
-`+` goes one row in, `-` one row out, to the row that it stands on; `-` and then `+` come back to the same place. Space goes on without going deeper than you are: from chapter to chapter, or from key
-line to key line. A key line holds the steps that lead to it. In a low window the tree is one row. gloss remembers the depth.
+Each `+` or `-` moves one frame, at the same place in the run; `-` and then `+` come back to the same step. Space goes on at the level you are on. A key line holds the steps that lead to it. In a low
+window the strip is one row. gloss remembers the level.
 
 Long lines of code go on in the next row, and the box uses the width of the window. A diagram that Claude drew has a fixed width: in a window too narrow for it, the recorded values stand in its place.
 
