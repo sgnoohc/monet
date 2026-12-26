@@ -493,6 +493,15 @@ class Lesson(Screen):
             for l in s["pic"]:
                 self.assertLessEqual(len(l), 62)
 
+    def test_older_tours_are_out_of_the_way(self):
+        self.n.add_tour({"title": "Before", "question": "q", "intro": "i", "steps": [{"unit": "pk.a:run", "line": 5, "head": "first", "text": "x", "data": "d1"}]})
+        self.tour()
+        r = self.reader()
+        self.press(r, "t\n")
+        self.assertEqual(r.tour["title"], "Course")
+        self.press(r, "tolder\n\n")
+        self.assertEqual(r.tour["title"], "Before")
+
     def test_every_step_in_every_size(self):
         t, _ = self.tour()
         for h, w in ((3, 20), (7, 52), (24, 80), (60, 220)):

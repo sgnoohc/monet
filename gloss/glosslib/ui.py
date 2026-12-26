@@ -986,7 +986,14 @@ class Reader:
     def tours(self):
         size = lambda t: f"{len(t['chapters'])} chapters, line by line" if t.get("chapters") else f"OLDER, no arrows: {len(t['steps'])} steps"
         items = [(f"{t['title']}   ({size(t)})  {t['question']}", t) for t in reversed(self.notes.tours)]
-        t = self.pick("Guided tours", items + [("+ a new tour that starts at this function ...", "new")])
+        old = [q for q in items if q[1].get("idle") is None]
+        if len(old) < len(items):               # tours without arrows are out of the way once there is one with them
+            items = [q for q in items if q not in old]
+        else:
+            old = []
+        t = self.pick("Guided tours", items + [("+ a new tour that starts at this function ...", "new")] + ([(f"  older tours, without arrows ({len(old)}) ...", "old")] if old else []))
+        if t == "old":
+            t = self.pick("Older tours, without arrows", old)
         if t == "new":
             u = self.unit
             q = self.prompt("What should the tour answer? ", f"What happens, step by step, when {u.name} runs?")
