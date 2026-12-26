@@ -115,6 +115,41 @@ These stops come from the recording alone. Every line that the run took is eithe
 
 A tour asks Claude once per chapter. For bibim, one decay is about 530 different statements (8,000 with the repeats) in 49 chapters: 7 minutes, and 11 dollars at list price. One more request writes the big picture and picks the key lines. If the code changes, the tour says so at the steps concerned; make it again with the same command.
 
+## The numbers
+
+A tour follows the code. `v` follows the **numbers** of a run instead: for each one, what it is made of, the formula with the real values in it, and the same number calculated a second time.
+
+```
+ =  Bin of N   computed
+
+ ┌─ 1  = ───────────────┐  ┌─ 2  R ───────────────┐
+ │ Chances of N         │  │ Random number        │
+ │ p = 40 chances       │  │ u1 = 0.55596         │
+ └──────────┬───────────┘  └──────────┬───────────┘
+            └────────────┬────────────┘
+                         ▼
+ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+ ┃ b = the first bin with C_b ≥ u1                      ┃
+ ┃ C[1] = 0.494258  <  u1 = 0.55596  ≤  C[2] = 0.583947 ┃
+ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+```
+
+The letters say where a number comes from: `R` random, `D` a dataset, `W` trained weights, `S` a setting, `=` computed. `1` to `9` go to what it is made from, `u` to where it is used, Backspace back. `x` shows
+all values of an array, Enter the line of code, `!` the next comparison that does not agree. `?` has the rest. On a line of code, `v` opens the number that the line computes.
+
+gloss only shows these numbers. A program of the project works them out and writes `.gloss/numbers.json`, because only the project knows its formulas:
+
+```
+{"title": "...", "stages": [{"name": "..."}],
+ "items": [{"id": "b", "stage": 0, "name": "Bin of N", "kind": "random | data | weight | setting | result", "symbol": "b", "value": "3", "unit": "",
+            "math": ["the formula"], "put": ["the formula with its numbers"], "say": "a sentence", "of": [["id of an input", "how it is used"]],
+            "at": ["src/file.py", 372, "the text of that line"], "values": [0.1, 0.2], "shape": [2],
+            "checks": [{"kind": "redo | data | fluka", "how": "...", "run": "3", "redo": "3", "n": 1, "diff": 0.0, "limit": 0.0, "ok": true}]}]}
+```
+
+Only `id` is needed. `chart` may hold bars (`{"head": [...], "rows": [[name, share, reference or null, its error, is it this one]]}`), a ruler from 0 to 1 (`{"ruler": [[name, from, to]], "at": u}`) or a distribution
+(`{"hist": [...], "from": a, "to": b, "at": value, "axis": "...", "head": "..."}`). A comparison is worth as much as the second calculation is independent: it should not call the code that it checks.
+
 ## What comes from where
 
 - **Structure** (functions, calls, callers) comes from Python's own parser. A call on an object whose class the parser cannot know is found by the method's name; if there are several, you choose.

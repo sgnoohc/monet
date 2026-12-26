@@ -8,7 +8,7 @@ import textwrap
 import threading
 import time
 
-from . import lesson, llm, pic, route, style
+from . import ledger, lesson, llm, pic, route, style
 from .style import STYLES as S
 
 CONFIG = os.path.expanduser("~/.config/gloss.json")
@@ -21,6 +21,7 @@ WORD = re.compile(r"\w+|[^\w\s]+")
 KEYS = [
     ("tour", "ON A TOUR", [("Space", "next stop"), ("Backspace", "the stop before"), ("+", "more detail, at the same place"), ("-", "less detail"), ("x", "more about this step: values, why, new words, a question"), ("c", "chapters: go to one"),
                            (".", "the step that explains the cursor's line"), ("s", "the box beside the code, or under it"), ("f", "the data at every step; again: back"), ("T", "leave the tour; again: come back to it"), ("t", "all tours; a new one")]),
+    ("", "THE NUMBERS", [("v", "where every number comes from: random, FLUKA, weights or computed; the formula, and a second calculation to compare")]),
     ("ask", "ASK CLAUDE", [("a", "ask about the block that you are in; again: ask further"), ("A", "earlier questions about it"), ("J K", "scroll the answer"), ("Ctrl-c", "stop an answer"), ("q", "back to the explanation"), ("E", "explain this function (again)")]),
     ("hits", "FIND", [("/", "search in this file"), ("S", "a word in all code and explanations; again: the list"), ("n N", "next, previous hit"), ("* #", "the word here: next, previous"), ("g*", "the word here, in all files"), ("Esc", "done with the search"),
                       (", Space", "highlighting off; n: on again"), ("p", "any function, by name"), ("o", "functions of this file"), ("e", "files, with your progress")]),
@@ -1018,19 +1019,20 @@ class Reader:
 
     def hotkeys(self):
         """[(key, what it does)] here and now, the most useful first."""
-        end = [("a", "ask Claude"), ("t", "tours"), (":q", "quit")]
+        seen = [("v", "numbers")] if ledger.there(self.p) else []
+        end = [("a", "ask Claude"), ("t", "tours")] + seen + [(":q", "quit")]
         m = self.mode()
         if m == "tour":
             on = f"next {NAMES[self.level()].lower()}" if len(self.depths()) > 1 else "next"
             return [("Space", "back to the step" if self.away() else "more" if self.below else on), ("Backspace", "back")] + ([("+", "more")] if self.way_in() else []) + ([("-", "less")] if self.way_out() else []) + (
-                [("x", "back to the text" if self.more else "more about it")] if self.more or self.extras(self.tour["steps"][self.step]) else []) + ([("c", "chapters")] if self.tour.get("chapters") else []) + [
+                [("x", "back to the text" if self.more else "more about it")] if self.more or self.extras(self.tour["steps"][self.step]) else []) + ([("c", "chapters")] if self.tour.get("chapters") else []) + seen + [
                 ("T", "leave tour"), ("a", "ask Claude"), (".", "step of this line"), ("s", "box beside/under"), ("gd", "into function"), (":q", "quit")]
         if m == "ask":
             return ([("Ctrl-c", "stop")] if self.ask and self.ask["q"] is not None else [("a", "ask further")]) + [("J K", "scroll"), ("q", "close"), ("A", "earlier questions"), (":q", "quit")]
         if m == "flow":
             return [("f", "close")] + ([("Space", "next"), ("Backspace", "back")] if self.tour else []) + [("J K", "scroll")] + end
         first = [("n N", "next, previous hit"), ("S", "list"), ("Esc", "done")] if m == "hits" else []
-        return first + [("] [", "block"), ("gd", "into function"), ("Ctrl-o", "back"), ("a", "ask Claude"), ("t", "tours"), ("e", "files"), ("p", "functions")] + ([("/", "find"), ("S", "find everywhere")] if not first else []) + [
+        return first + [("] [", "block"), ("gd", "into function"), ("Ctrl-o", "back"), ("a", "ask Claude"), ("t", "tours")] + seen + [("e", "files"), ("p", "functions")] + ([("/", "find"), ("S", "find everywhere")] if not first else []) + [
             ("mu", "understood"), ("mx", "to fix"), (":q", "quit")]
 
     def bar(self, keys, more=True):
@@ -1708,6 +1710,8 @@ class Reader:
             self.take(-n)
         elif k == "c":
             self.chapters()
+        elif k == "v":
+            ledger.show(self)
         elif k in ("+", "=", "-", "_") and self.tour:
             self.deeper(1 if k in ("+", "=") else -1)
         elif k == "x" and self.boxed():

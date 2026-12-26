@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """python3 test_gloss.py: the parser, the storage, and the reader in a made-up terminal. Claude is not asked."""
+import json
 import os
 import shutil
 import sys
@@ -9,7 +10,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glosslib import lesson, llm, pic, ui  # noqa: E402
+from glosslib import ledger, lesson, llm, pic, ui  # noqa: E402
 from glosslib.index import Project  # noqa: E402
 from glosslib.notes import Notes  # noqa: E402
 
@@ -362,6 +363,92 @@ class Reader(Screen):
             self.assertEqual(r.ask["q"].prompt, "and")
         finally:
             llm.Question, llm.available = real, there
+
+
+class Numbers(Screen):
+    """v: where numbers come from, and the comparison with a second calculation."""
+
+    def write(self, **more):
+        at = ["src/pk/a.py", self.line("src/pk/a.py", "t = T(x)"), "t = T(x)"]
+        ok = {"kind": "redo", "how": "by hand", "run": "0.25", "redo": "0.25", "n": 1, "diff": 0.0, "limit": 0.0, "ok": True}
+        d = {"title": "A run", "stages": [{"name": "Sources"}, {"name": "Calculation"}], "items": [
+            {"id": "data", "stage": 0, "name": "The dataset", "kind": "data", "value": "9 rows", "checks": [dict(ok, kind="data")]},
+            {"id": "u", "stage": 0, "name": "A random number", "kind": "random", "value": "0.25", "symbol": "u", "of": [["data", ""]]},
+            {"id": "p", "stage": 1, "name": "The chances", "kind": "result", "value": "2 chances", "of": [["data", "its shares"]], "values": [0.5, 0.5], "shape": [2],
+             "chart": {"head": ["the network", "FLUKA: 9 decays"], "rows": [["a rather long name of a class", 0.5, 0.4, 0.1, True], ["b", 0.5, 0.6, 0.1, False]]}},
+            {"id": "y", "stage": 1, "name": "The result", "kind": "result", "value": "3", "symbol": "y", "unit": "cm", "math": ["y = f(u, p) with a formula that is quite long, so that it has to go on in the next row of a narrow window"], "put": ["f(0.25) = 3"],
+             "of": [["u", "picks"], ["p", "added up"]], "at": at, "checks": [dict(ok, **more)], "chart": {"ruler": [["a", 0, 0.5], ["b", 0.5, 1]], "at": 0.25}},
+            {"id": "e", "stage": 1, "name": "An energy", "kind": "result", "value": "2 MeV", "of": [["y", "y"]], "chart": {"hist": [0, 1, 5, 2, 0], "from": 0, "to": 5, "at": 2.5, "axis": "E", "head": "FLUKA: 8 particles"}}]}
+        os.makedirs(os.path.join(self.d, ".gloss"), exist_ok=True)
+        with open(ledger.path(self.p), "w") as f:
+            json.dump(d, f)
+
+    def line(self, rel, text):
+        return next(n for n, l in enumerate(next(f for f in self.p.files if f.rel == rel).lines, 1) if text in l)
+
+    def test_the_way_through_the_numbers(self):
+        r = self.reader(h=44, w=160)
+        self.press(r, "v")
+        self.assertIn("no numbers", r.msg)
+        self.write()
+        name = lambda: r.numbers["items"][r.number]["id"]
+        self.press(r, "vv")
+        self.assertEqual(name(), "y")                                           # what the function under the cursor computes
+        self.press(r, "v[[v")
+        for keys, to in (("j", "u"), ("k", "data"), (" ", "p"), ("[", "data"), (" jj", "e"), ("1", "y"), ("1", "u"), ("\x7f", "y"), ("2", "p"), ("u", "y"), ("9", "y"), ("!", "y")):
+            self.press(r, "v" + keys + "v")
+            self.assertEqual(name(), to, keys)
+        self.press(r, "v\n")                                                    # to the line of code, and back
+        self.assertEqual((r.f.rel, r.line), ("src/pk/a.py", self.line("src/pk/a.py", "t = T(x)")))
+        self.assertIn("computes: The result", r.msg)
+        self.press(r, "v[[vjkjjkk")
+        self.press(r, "vv")
+        self.assertEqual(name(), "data")                                        # the cursor is where it was: the number too
+        self.press(r, "jjkvv")
+        self.assertEqual(name(), "y")
+
+    def test_every_card_fits(self):
+        """Nothing is cut in any window, and what matters is on it."""
+        self.write(ok=False, redo="0.75", diff=0.5)
+        d = ledger.load(self.p)
+        for w in (40, 58, 74, 100, 130):
+            for i in d["items"]:
+                for row in ledger.table(i, w) if i.get("values") else []:
+                    self.assertLessEqual(len("".join(q for _, q in row).rstrip()), w)
+                rows = ledger.card(d, i, w)
+                text = "\n".join("".join(t for _, t in row) for row in rows)
+                self.assertLessEqual(max(len(l.rstrip()) for l in text.split("\n")), w, (w, i["id"], text))
+                flat = " ".join(text.replace("┃", " ").replace("│", " ").split())
+                for q in [i["name"], i["value"]] + i["put"]:
+                    self.assertIn(q, flat, (w, text))
+                if i["id"] == "y":
+                    for q in ("✗ redone", "0.25", "0.75", "largest difference 5.0e-01", "u = 0.25 → a", "next row of a narrow window", "goes into: An energy"):
+                        self.assertIn(q, flat, (w, text))
+                if i["id"] == "p":
+                    self.assertIn("0.4000 ± 0.1000", flat)
+        self.assertEqual([ledger.verdict(i) for i in d["items"]], ["✓", "", "", "✗", ""])
+        right, off = {"kind": "redo", "ok": True}, {"kind": "fluka", "ok": False}
+        self.assertEqual([ledger.verdict({"checks": c}) for c in ([right, off], [off, dict(right, ok=False)], [right])], ["!", "✗", "✓"])
+
+    def test_old_code_and_poor_files(self):
+        self.write()
+        r = self.reader(h=44, w=160)
+        with open(ledger.path(self.p)) as f:
+            d = json.load(f)
+        d["items"][3]["at"][2] = "t = other(x)"
+        d["items"].append({"id": "bare", "of": [["nobody", ""]]})
+        with open(ledger.path(self.p), "w") as f:
+            json.dump(d, f)
+        got = ledger.load(self.p)
+        self.assertEqual([(i["id"], i["of"]) for i in got["items"]][2], ("bare", []))
+        for keys, to in (("[[jjxj?qkv", "bare"), ("[jjjjjv", "e")):
+            self.press(r, "v" + keys)
+            self.assertEqual(r.numbers["items"][r.number]["id"], to)
+        for text in ("[]", "{", '{"items": 3}'):
+            with open(ledger.path(self.p), "w") as f:
+                f.write(text)
+            os.utime(ledger.path(self.p), (1, len(text)))
+            self.assertIsNone(ledger.load(self.p))
 
 
 class Lesson(Screen):
