@@ -24,6 +24,8 @@ export const MAT = {
   pine: [3.1, .5, [.50, .39, .27], 1], moss: [1.3, .4, [.06, .10, .062]], brand: [1, .5, [.012, .15, .062]], sea: [.6, .24, [.30, .43, .52]],
   // the bridges: old green steel, wooden poles, broken concrete
   girder: [.9, .9, [.085, .125, .10]], timber: [1.05, .9, [.17, .145, .115], 1], galv: [.6, .6, [.36, .375, .38]], rubble: [2.4, 1, [.36, .345, .32]],
+  // inside the plane: moulded plastic
+  cabin: [1, .6, [.66, .655, .64]],
   jet: [1, 3, [.72, .73, .74]], american: [1, 3, [.6, .61, .63]], delta: [1, 3, [.7, .7, .71]], united: [1, 3, [.7, .7, .71]],
 };
 const FACES = { 'x-': 1, 'x+': 1, 'y-': 1, 'y+': 1, d: 1, u: 1 };

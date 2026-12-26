@@ -33,6 +33,8 @@ function dress(tint) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (tint.plain) g.setAttribute('denim', new THREE.BufferAttribute(new Float32Array(n), 1)); return g;
 }
 
+// TEMPORARY, to get through the story quickly while it is being made: how many times faster than normal the player walks. 1 is the real speed.
+export const FAST = 5;
 export class Player {
   constructor(scene, phys, start, tint) {
     this.tint = tint; this.phys = phys; this.pos = V3(start.x, 0, start.z); this.pos.y = phys.floorAt(start.x, start.z);
@@ -51,9 +53,9 @@ export class Player {
   update(dt, input) {
     this.yaw -= input.lookX; this.pitch = Math.max(-1.35, Math.min(1.3, this.pitch - input.lookY));
     let mx = input.moveX, mz = input.moveY; const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-    const top = input.run ? 4.6 : 1.9, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    const top = this.boost > 1 ? Math.max(1.9 * this.boost, input.run ? 4.6 : 0) : input.run ? 4.6 : 1.9, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const vx = (mx * c + mz * s) * top, vz = (-mx * s + mz * c) * top;
-    const k = 1 - Math.exp(-dt * 10); this.vx = (this.vx || 0) + (vx - (this.vx || 0)) * k; this.vz = (this.vz || 0) + (vz - (this.vz || 0)) * k;
+    const k = 1 - Math.exp(-dt * (this.boost > 1 ? 26 : 10)); this.vx = (this.vx || 0) + (vx - (this.vx || 0)) * k; this.vz = (this.vz || 0) + (vz - (this.vz || 0)) * k;
     if (input.jump && this.grounded) { this.vy = 4; this.grounded = false; }
     const p = this.pos, x0 = p.x, z0 = p.z, n = Math.max(1, Math.ceil(Math.hypot(this.vx, this.vz) * dt / .08));
     for (let i = 0; i < n; i++) { p.x += this.vx * dt / n; p.z += this.vz * dt / n; this.phys.resolve(p, this.radius, p.y + .35, p.y + 1.78); }
@@ -65,7 +67,7 @@ export class Player {
     this.pose(dt);
   }
   pose(dt) {
-    const run = this.speed > 3, B = this.b, v = this.amp = (this.amp || 0) + (Math.min(1, this.speed / 1.7) - (this.amp || 0)) * (1 - Math.exp(-dt * 9)), T = this.time = (this.time || 0) + dt; this.phase += this.speed * dt * (run ? 2.75 : 4.1); const w = this.phase, st = (run ? .78 : .43) * v, br = Math.sin(T * 1.6) * .008;
+    const run = this.speed > 3, B = this.b, v = this.amp = (this.amp || 0) + (Math.min(1, this.speed / 1.7) - (this.amp || 0)) * (1 - Math.exp(-dt * 9)), T = this.time = (this.time || 0) + dt; this.phase += Math.min(this.speed, 5.5) * dt * (run ? 2.75 : 4.1); const w = this.phase, st = (run ? .78 : .43) * v, br = Math.sin(T * 1.6) * .008;
     for (const [q, ph] of [['L', 0], ['R', Math.PI]]) { const a = w + ph, sw = Math.sin(a), lift = Math.max(0, Math.cos(a)); B['leg' + q].rotation.x = sw * st + (run ? .16 * v : .04 * v); B['knee' + q].rotation.x = -(lift * lift * (run ? 1.5 : .95) + .1) * v - .02; const ar = Math.sin(a + Math.PI); B['arm' + q].rotation.x = ar * st * (run ? .85 : .7); B['arm' + q].rotation.z = (q === 'L' ? -1 : 1) * (.05 + .03 * v); B['elb' + q].rotation.x = .16 + (run ? 1.25 : .22) * v + Math.max(0, ar) * .22 * v; }
     B.hip.rotation.y = Math.sin(w) * .09 * v; B.hip.rotation.z = Math.cos(w) * .022 * v; B.hip.position.y = this.hipY + (Math.abs(Math.cos(w)) - 1) * (run ? .05 : .022) * v; B.chest.rotation.set(-(run ? .16 : .03) * v + br, -Math.sin(w) * .15 * v, 0); B.head.rotation.set((run ? .12 : .02) * v + this.pitch * .35, Math.sin(w) * .07 * v + Math.max(-.7, Math.min(.7, Math.atan2(Math.sin(this.yaw - this.face), Math.cos(this.yaw - this.face)))) * .6, 0);
     if (!this.grounded) { B.legL.rotation.x = -.1; B.legR.rotation.x = .55; B.kneeL.rotation.x = -.5; B.kneeR.rotation.x = -.8; } this.body.position.copy(this.pos); this.body.rotation.y = this.face;

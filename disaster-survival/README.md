@@ -6,10 +6,10 @@ Meanwhile the clouds darken and wind into a spiral, the wind picks up and it sta
 back corner of the great room, and pack them. Whoever is still at the house when the time runs out dies there, and can try again from the start of the countdown. A green trail then leads to the car (a Rivian R1S): load the suitcases, choose where to drive and leave before the
 hurricane arrives. At the airport, a made-up one on the edge of the storm with some rain and wind, put the suitcases on the belt, stand still in the body
 scanner and pick them up again. Three flights are boarding: American, Delta and United. The signs show when each one leaves and when the hurricane gets there; only American
-leaves in time. Boarding another one ends in a failed departure, and you can try again from the gates. The American flight lands at a second made-up airport, in North Carolina, with the hurricane moving up the coast behind it.
+leaves in time. Boarding opens the gate door: walk through it, down the jet bridge and into the plane, and head to your economy seat, B22. In the right plane you roll back from the gate; in another one the storm arrives first and it ends in a failed departure, and you can try again from the gates. The American flight lands at a second made-up airport, in North Carolina, with the hurricane moving up the coast behind it.
 All flights from there are cancelled, so walk out past the closed security, cross the street and rent a car: pick one at the desk, follow the green trail, load the suitcases and drive
 north. The road ends at an intersection between two rivers in flood, and now you drive the car yourself. The long bridge ahead snaps under you and drops a live power line on the car: you die of an electric shock, and can try again at the intersection.
-The short bridge behind you leads to a third made-up airport. Return the car, go through security and take the Delta flight at gate 2 home to Florida. Choose to drive home, and you have beaten the game.
+The short bridge behind you leads to a third made-up airport. Return the car, go through security and take the Delta flight at gate 2 home to Florida, in seat B22 again. Choose to drive home, and you have beaten the game.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -53,7 +53,9 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/road.js` | That place on screen: water, wires, sparks, and the bridge coming down |
 | `src/driver.js` | The camera while driving |
 | `src/depart.js`, `src/quillwood.js` | The last airport: the second one with another name, wall colour, flights, signs and people |
-| `src/boarding.js` | The steps at the first and last airports: belt, scanner, suitcases, boarding, and which flight gets away (no three.js) |
+| `src/plane.js` | The inside of the plane: jet bridge, galley, seats, bins, windows, who sits where, and what is outside (no three.js). **Change seats and passengers here.** |
+| `src/cabin.js` | That plane on screen: airline colours, row numbers, screens, the people, the view from the seat |
+| `src/boarding.js` | The steps at the first and last airports: belt, scanner, suitcases, gate door, seat, and which flight gets away (no three.js) |
 | `src/terminal.js` | An airport on screen: what the signs show, the planes' paint, staff, vending machines, scanner and sliding doors. Built while the screen is black |
 | `src/reach.js` | What the player can take or open from where they stand (no three.js) |
 | `src/storm.js` | The hurricane: turns one number from 0 to 1 into light, clouds, wind and rain |
@@ -73,6 +75,7 @@ the garage interior and most of the half bath don't appear in it, so those are e
     node test/airport.js           # security cannot be bypassed, every gate can be reached, only the right flight gets away
     node test/arrival.js           # the way from the plane to the rental cars is open, nobody can leave the lot on foot, renting works
     node test/crossing.js          # the car stays on the road, both bridges do what they should, the car can be returned, only Delta flies home
+    node test/plane.js             # the seat can be reached, nobody gets out, seats and passengers make sense
     node test/walk.js              # every room is reachable, every door works from both sides, the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out (sky seen through windows counts too)
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
@@ -80,6 +83,7 @@ the garage interior and most of the half bath don't appear in it, so those are e
     node tools/bake.mjs 400 arrival # and for the second one
     node tools/bake.mjs 400 depart  # and the last one
     node tools/bake.mjs 400 crossing # and the bridges
+    node tools/bake.mjs 400 plane   # and the plane
 
 Bake again after any change to shapes, colours in `kit.js`, or lamps. The car and the things in `packing.js` and `props.js` are lit live and need no bake. If the browser console says the baked
 light does not match the house, this step was missed.
@@ -93,6 +97,8 @@ light does not match the house, this step was missed.
 - `?cam=x,y,height,yaw,pitch,fov` fixes the camera for screenshots, e.g. `?cam=30,-30,5.5,12,3`.
 - `?open` opens every door.
 - `?airport` starts at the airport, `?airport=gates` after security.
+- The player walks 5 times faster than normal for now, to try things quickly (`FAST` in `src/player.js`; set it to 1 for the real speed). `?speed=1` gives the real speed once.
+- `?plane=1` starts in the jet bridge of the plane at gate 1; 2 and 3 are the other two.
 - `?arrival` starts at the second airport, `?arrival=cars` across from the rental cars.
 - `?road` starts at the intersection, `?final` in the car at the last airport, `?final=inside` after returning it, `?final=gates` after security, `?home` at the end. Add `&car=0`, `1` or `2` to pick the car.
 - `?storm=0.5` fixes the storm at that strength, from 0 (fine day) to 1 (hurricane). Above 0.67 there is lightning.

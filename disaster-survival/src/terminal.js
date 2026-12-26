@@ -50,7 +50,7 @@ export const ex = { value: 1 }, screen = (map, level = .5) => new THREE.ShaderMa
 export function plate(scene, w, h, map, x, y, z, turn, level) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w * FT, h * FT), screen(map, level)); m.position.set(...toWorld(x, y, z)); m.rotation.y = turn * PI / 180; scene.add(m); return m; }
 
 // ---------- plane paint: one picture wraps the whole body, belly at both sides, nose at the bottom ----------
-function livery(q) { return paint(1024, 2048, (g, w, h) => {
+export function livery(q) { return paint(1024, 2048, (g, w, h) => {
   const V = v => h * (1 - v / JET.length), k = h / JET.length, around = a => w * a, c = { american: ['#c9ced3', '#c9ced3', '#3a4754'], delta: ['#f3f4f5', '#142a5c', '#14265a'], united: ['#f1f3f5', '#1b3f8f', '#173a86'] }[q.livery];
   fill(g, c[0], 0, 0, w, h); if (c[1] !== c[0]) for (const s of [0, 1]) { g.fillStyle = c[1]; g.beginPath(); const e = a => around(s ? 1 - a : a); g.moveTo(e(0), h); g.lineTo(e(.1), h); g.bezierCurveTo(e(.17), V(30), e(.17), V(70), e(.19), V(96)); g.lineTo(e(.5), V(129)); g.lineTo(e(0), 0); g.fill(); }
   if (q.livery === 'american') { fill(g, '#aab1b8', 0, 0, w * .1, h); fill(g, '#aab1b8', w * .9, 0, w * .1, h); }
@@ -119,6 +119,7 @@ export class Terminal {
     ex.value = Math.max(1e-3, exposure); this.sun.intensity = U.sunLevel.value; for (const s of this.socks) s.update(U.gale.value, U.blow.value); if (this.day !== U.dayLevel.value) { this.day = U.dayLevel.value; this.lit(); } const way = boarding.way; let busy = false; for (const d of this.doors) { const want = d.e < 0 ? way.in : way.out; if (d.t !== +want) { d.t = want ? Math.min(1, d.t + dt / .35) : Math.max(0, d.t - dt / .35); busy = true; } d.solid.on = d.t < .7; const k = d.t * d.t * (3 - 2 * d.t); for (const l of d.leaves) l.g.rotation.y = l.side * k * 1.5 * (d.e < 0 ? -1 : 1) * -1; }
     const scan = boarding.stage === 'scan', c = scan ? [1.3, .75, .1] : way.in || way.out ? [.08, .95, .28] : [1.1, .07, .05]; this.lamp.uniforms.c.value.setRGB(...c); const want = scan ? -1 + 2 * Math.min(1, boarding.t / 1.5) : way.out ? 1 : -1; this.spin = (this.spin ?? -1) + (want - (this.spin ?? -1)) * (1 - Math.exp(-dt * 12)); this.mast.g.rotation.y = this.spin * .62; if (scan) busy = true;
     if (this.gate) { const g = this.gate, q = player.pos, near = Math.abs(q.x - g.X) < 2.2 && Math.abs(q.z - g.Z) < (g.open ? 3 : 2.4); if (near !== g.open) { g.open = near; this.onSlide?.(); } if (g.t !== +near) { g.t = near ? Math.min(1, g.t + dt / .7) : Math.max(0, g.t - dt / .9); busy = true; const k = g.t * g.t * (3 - 2 * g.t); for (const s of this.slides) s.p.g.position.x = s.x + s.s * k * this.plan.DOOR.w / 2 * FT * .98; } g.solid.on = g.t < .55; }
+    for (const d of this.world.doors) { const want = +(['open', 'enter'].includes(boarding.stage) && boarding.gate?.id === d.gate); if (d.t !== want) { d.t = want ? Math.min(1, d.t + dt / .8) : Math.max(0, d.t - dt / .6); d.g.rotation.y = -d.side * 1.48 * d.t * d.t * (3 - 2 * d.t); busy = true; } d.solid.on = d.t < .5; } // the gate doors swing into the jet bridge
     for (const p of this.people) p.watch(dt, player.pos); return busy;
   }
 }
