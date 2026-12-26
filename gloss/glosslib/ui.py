@@ -15,9 +15,10 @@ CONFIG = os.path.expanduser("~/.config/gloss.json")
 LANE = 6                                        # columns of the arrows beside the code
 LEVELS = {1: ("The big picture", "the stages of the run, in everyday words"), 2: ("Chapters", "what each piece of the code achieves"), 3: ("Key lines", "the lines that do the work"),
           4: ("Every line", "all of it, with every way in, out and around")}
+NAMES = {1: "Part", 2: "Chapter", 3: "Key line", 4: "Step"}
 WORD = re.compile(r"\w+|[^\w\s]+")
 KEYS = [
-    ("tour", "ON A TOUR", [("Space", "next stop"), ("Backspace", "the stop before"), ("+", "deeper, at the same place"), ("-", "less deep"), ("x", "more about this step: values, why, new words, a question"), ("c", "chapters: go to one"),
+    ("tour", "ON A TOUR", [("Space", "next stop"), ("Backspace", "the stop before"), ("+", "one row in: part, chapter, key line, step"), ("-", "one row out"), ("x", "more about this step: values, why, new words, a question"), ("c", "chapters: go to one"),
                            (".", "the step that explains the cursor's line"), ("s", "the box beside the code, or under it"), ("f", "the data at every step; again: back"), ("T", "leave the tour; again: come back to it"), ("t", "all tours; a new one")]),
     ("ask", "ASK CLAUDE", [("a", "ask about the block that you are in; again: ask further"), ("A", "earlier questions about it"), ("J K", "scroll the answer"), ("Ctrl-c", "stop an answer"), ("q", "back to the explanation"), ("E", "explain this function (again)")]),
     ("hits", "FIND", [("/", "search in this file"), ("S", "a word in all code and explanations; again: the list"), ("n N", "next, previous hit"), ("* #", "the word here: next, previous"), ("g*", "the word here, in all files"), ("Esc", "done with the search"),
@@ -98,6 +99,7 @@ class Reader:
         self.back, self.fwd, self.mark = [], [], None
         self.scroll, self.pane = 0, "note"      # note | flow | ask
         self.tour, self.step = None, 0
+        self.left_from = None                   # where the last - came from, and where it went: ((level, step), (level, step))
         self.shown = None                       # (tour, {level: its steps}, levels)
         self.more, self.below, self.fits = False, 0, 1      # the tour's box shows what it keeps back; rows that do not fit in it; rows that do
         self.ask, self.ask_at = None, None      # the running or shown conversation: {"q": Question or None, "log": [(question, answer)], ...}
@@ -191,7 +193,7 @@ class Reader:
 
     def rows(self):
         """Rows of code. A tour takes the lower part of the window for its box."""
-        n = max(self.size()[0] - 1 - self.foot(), 1)
+        n = max(self.size()[0] - self.head() - self.foot(), 1)
         return max(8, min(20, n * 2 // 5)) if self.under() else n
 
     def columns(self):
@@ -220,6 +222,7 @@ class Reader:
         self.top = max(0, min(max(self.y - rows + 1 + min(3, rows // 4), min(self.top, self.y - min(3, rows // 4))), max(self.f_lines - 1, 0)))
         cx, cw, nx, nw, bar = self.columns()
         self.draw_head(w)
+        self.draw_tree(w)
         self.trail()
         cur, at = self.block(), None
         if self.boxed():                        # a tour: long lines go on in the next row
@@ -233,14 +236,14 @@ class Reader:
             i = self.top + r
             here = cur is not None and cur[0] <= i + 1 <= cur[1]
             if bar is not None:
-                self.scr.put(r + 1, bar, "┃" if here else "│", S["bar"] if here else S["rule"])
+                self.scr.put(r + self.head(), bar, "┃" if here else "│", S["bar"] if here else S["rule"])
             if i < self.f_lines and not self.boxed():
                 self.draw_code(r + 1, cx, cw, i, here)
         self.below = 0
         if self.under():
-            self.draw_box(rows + 1, nx, h - 1 - self.foot() - rows, nw)
+            self.draw_box(rows + self.head(), nx, h - self.head() - self.foot() - rows, nw)
         elif self.boxed():
-            self.draw_box(1, nx, h - 1 - self.foot(), nw)
+            self.draw_box(self.head(), nx, h - self.head() - self.foot(), nw)
         else:
             (self.draw_notes if self.pane == "note" else self.draw_flow if self.pane == "flow" else self.draw_ask)(nx, nw, rows, cur)
         self.draw_foot(h, w)
@@ -266,7 +269,9 @@ class Reader:
         if self.tour:
             t, s = self.tour, self.tour["steps"][self.step]
             lefts += [f" {self.f.rel.rsplit('/', 1)[-1]}  {u.name if u else ''}", f" {self.f.rel.rsplit('/', 1)[-1]}"]
-            if t["chapters"]:
+            if self.head() > 1:
+                rights = [t["title"] + " ", ""]
+            elif t["chapters"]:
                 see = set(self.stops())
                 mine = [i for i, q in enumerate(t["steps"]) if q["kind"] == "line" and q["chapter"] == s["chapter"] and i in see]
                 where = f"chapter {s['chapter'] + 1}/{len(t['chapters'])}"
@@ -301,7 +306,7 @@ class Reader:
 
     def draw_folded(self, x, w, rows):
         """The code on a tour: nothing is cut off at the right. -> the cursor's place"""
-        num, r, i, at = self.gutter(), 0, self.top, None
+        num, r, i, at, y0 = self.gutter(), 0, self.top, None, self.head()
         while r < rows and i < len(self.f.lines):
             got, move, tag, behind = self.fold(i)
             lane = self.lane.get(i + 1, "")
@@ -309,18 +314,18 @@ class Reader:
             for k, (a, b) in enumerate(got):
                 if r >= rows:
                     break
-                self.draw_code(r + 1, x, w, i, False, (k, a, b, move if k else 0))
+                self.draw_code(r + y0, x, w, i, False, (k, a, b, move if k else 0))
                 if k:
-                    self.scr.put(r + 1, x + num - LANE, goes, S[self.colour()] | curses.A_BOLD)
+                    self.scr.put(r + y0, x + num - LANE, goes, S[self.colour()] | curses.A_BOLD)
                 if i == self.y and (a <= self.x < b or k == len(got) - 1):
-                    at = r + 1, min(x + num + (move if k else 0) + max(self.x - a, 0), x + w - 1)
+                    at = r + y0, min(x + num + (move if k else 0) + max(self.x - a, 0), x + w - 1)
                 if behind and tag[0] and k == len(got) - 1:
-                    self.scr.put(r + 1, x + w - len(tag[0]) - 2, tag[0], S["watch"])
+                    self.scr.put(r + y0, x + w - len(tag[0]) - 2, tag[0], S["watch"])
                 r += 1
             for l in () if behind else tag:
                 if r < rows:
-                    self.scr.put(r + 1, x + num - LANE, goes, S[self.colour()] | curses.A_BOLD)
-                    self.scr.put(r + 1, x + max(w - len(l) - 2, num), l, S["watch"])
+                    self.scr.put(r + y0, x + num - LANE, goes, S[self.colour()] | curses.A_BOLD)
+                    self.scr.put(r + y0, x + max(w - len(l) - 2, num), l, S["watch"])
                     r += 1
             i += 1
         return at
@@ -410,31 +415,133 @@ class Reader:
         q = t["steps"][i]
         return {"kind": "skip", "unit": q["unit"], "line": q["line"], "steps": self.step - i - 1}
 
+    # The tour as a tree: a part holds chapters, a chapter key lines, a key line the steps that lead to it (the last one also those after it).
+    def row(self):
+        """The level that the step on the screen belongs to; 0: the first page."""
+        kind = self.tour["steps"][self.step]["kind"]
+        return {"start": 0, "part": 1, "chapter": 2}.get(kind, 3 if self.level() == 3 else 4)
+
+    def inside(self, n, i=None):
+        """(first, last step) of the part, chapter or key line (n: 1, 2, 3) that a step is in; without its own page."""
+        q, i = self.tour["steps"], self.step if i is None else i
+        if n == 0:
+            return 1, len(q) - 1
+        pages = [j for j, s in enumerate(q) if s["kind"] in (("part",) if n == 1 else ("part", "chapter"))]
+        a = max((j for j in pages if j <= i), default=0)
+        b = min((j for j in pages if j > i), default=len(q)) - 1
+        if n < 3:
+            return a + 1, b
+        keys = [j for j in range(a + 1, b + 1) if q[j].get("key")]
+        k = next((j for j in keys if j >= i), keys[-1] if keys else b)
+        return max([j for j in keys if j < k], default=a) + 1, b if not keys or k == keys[-1] else k
+
+    def pages(self, n, a, b):
+        """The parts, chapters, key lines or steps (n: 1 to 4) from step a to step b."""
+        q = self.tour["steps"]
+        return [i for i in range(a, b + 1) if (q[i]["kind"] == {1: "part", 2: "chapter"}[n] if n < 3 else q[i].get("key") if n == 3 else q[i]["kind"] in ("line", "move"))]
+
+    def holder(self, n):
+        """The part, chapter or key line that the step on the screen is in."""
+        a, b = self.inside(n)
+        if n < 3:
+            return a - 1 if self.tour["steps"][a - 1]["kind"] == {1: "part", 2: "chapter"}[n] else None
+        keys = self.pages(3, a, b)
+        return keys[0] if keys else None
+
+    def way_in(self):
+        """(level, step) that + goes to, or None."""
+        r = self.row()
+        n = next((n for n in self.depths() if n > r), None)
+        if n is None:
+            return None
+        if self.left_from and self.left_from[0] == (r, self.step):              # - came from there: back again
+            return self.left_from[1]
+        got = self.pages(n, *self.inside(r))
+        return (n, got[0]) if got else None
+
+    def way_out(self):
+        """(level, step) that - goes to, or None."""
+        r = self.row()
+        for n in [n for n in self.depths() if n < r][::-1]:
+            i = self.holder(n)
+            if i is not None:
+                return n, i
+        return (r, self.step) if r and r < self.level() else None               # the outermost row: from now on Space stays on it
+
     def deeper(self, d):
-        """The same place, one level deeper or less deep."""
-        at = self.depths().index(self.level()) + d
-        if not 0 <= at < len(self.depths()):
-            self.msg = "this is the deepest level: every line" if d > 0 else "this is the shortest version"
+        """One row in or out in the tree."""
+        to, was = self.way_in() if d > 0 else self.way_out(), (self.row(), self.step)
+        if to is None:
+            self.msg = "there is nothing inside a step" if d > 0 else "nothing is around this"
             return
-        kind, before = self.tour["steps"][self.step]["kind"], self.last()
-        n = self.cfg["depth"] = self.depths()[at]
+        self.cfg["depth"], self.step = to
         self.save_config()
-        see = self.stops()
-        if d < 0:                               # the last stop that the shorter version has
-            self.step = max(i for i in see if i <= self.step)
-        elif kind == "line":                    # what was left out on the way here
-            self.step = next(i for i in see if i > (before if before is not None else -1))
-        else:                                   # into the part or chapter
-            self.step = next((i for i in see if i > self.step), self.step)
         self.at_step()
-        self.msg = f"depth {n} of 4, {LEVELS[n][0].lower()}: {LEVELS[n][1]}"
+        if d < 0 and to != was:
+            self.left_from = to, was
+
+    def tree(self):
+        """[(level, key that leads there, number or how many, name, is it here)] for the rows of the tree."""
+        q, r, i = self.tour["steps"], self.row(), self.step
+        up, down, out = self.way_out(), self.way_in(), []
+        for n in self.depths():
+            name = NAMES[n]
+            if n <= r:
+                at = i if n == r else self.holder(n)
+                if at is None:
+                    continue
+                around = 0 if n < 3 else 2 if n == 3 or 3 not in self.depths() else 3
+                mine = self.pages(n, *self.inside(around))
+                key = "-" if up and up[0] == n and n < r else ""
+                out.append((n, key, f"{name} {mine.index(at) + 1}/{len(mine)}" if at in mine else name, q[at]["head"], n == r))
+            else:
+                k = len(self.pages(n, *self.inside(r)))
+                on = down is not None and down[0] == n
+                out.append((n, "+" if on else "", f"{k} {name.lower()}{'s' if k != 1 else ''}", q[down[1]]["head"] if on else "", False))
+        return out
+
+    def head(self):
+        """Rows above the code: the file, and on a tour the tree, in a low window in one row."""
+        if not self.boxed() or len(self.depths()) < 2 or self.size()[0] < 16:
+            return 1
+        return 2 + len(self.depths()) if self.size()[0] >= 32 else 2
+
+    def draw_tree(self, w):
+        if self.head() == 1:
+            return
+        rows = self.tree()
+        if self.head() == 2:                    # Part 1/9 › Chapter 3/49 › ...
+            x = 1
+            for j, (n, key, what, _, here) in enumerate(rows):
+                if x + len(what) + 8 > w:
+                    break
+                if j:
+                    self.scr.put(1, x, "›", S["dim"])
+                    x += 2
+                if key:
+                    self.scr.put(1, x, f" {key} ", S["status"])
+                    x += 4
+                self.scr.put(1, x, f" {what} " if here else what, S["tour"] | curses.A_REVERSE if here else S["text"] if key or n < self.row() else S["dim"])
+                x += len(what) + (3 if here else 1)
+            return
+        for y, (n, key, what, name, here) in enumerate(rows, 1):
+            if key:
+                self.scr.put(y, 1, f" {key} ", S["status"])
+            x = 5 + 4 * self.depths().index(n)
+            if n != self.depths()[0]:
+                self.scr.put(y, x - 3, "└─", S["rule"])
+            style = S["text"] if key or n < self.row() else S["dim"]
+            self.scr.put(y, x, f" {what} ", S["tour"] | curses.A_REVERSE if here else style)
+            x += len(what) + 3
+            self.scr.put(y, x, name if len(name) <= w - x - 1 else name[:max(w - x - 2, 0)] + "…", (S["title"] if here else style))
+        self.scr.put(self.head() - 1, 0, "─" * w, S["rule"])
 
     def depth(self):
         """Ask how deep a tour should go -> level or None."""
         if len(self.depths()) == 1:
             return self.depths()[0]
-        items = [(f"{n}. {LEVELS[n][0]:16s} {len(self.stops(n)):4d} stops   {LEVELS[n][1]}", n) for n in self.depths()]
-        return self.pick("How deep? (+ and - change it on the way)", items, self.depths().index(self.level()) if "depth" in self.cfg else 0)
+        items = [(f"{n}. " + f"{'    ' * (n - 1)}{'└─ ' if n > 1 else ''}{LEVELS[n][0]}".ljust(32) + f"{len(self.stops(n)):4d} stops   {LEVELS[n][1]}", n) for n in self.depths()]
+        return self.pick("How deep? On the way, + goes one row in and - one row out", items, self.depths().index(self.level()) if "depth" in self.cfg else 0)
 
     def away(self):
         """The cursor is not on the step's lines."""
@@ -530,23 +637,6 @@ class Reader:
         got = [("the values", s.get("values") and s.get("pic")), ("the reason", s.get("why")), ("new words", s.get("terms")), ("a question", s.get("question")), ("a summary so far", s.get("recap"))]
         return [n for n, there in got if there]
 
-    def between(self):
-        """What + would show here, in words: (all of it, short)."""
-        if self.level() == 4 or len(self.depths()) == 1:
-            return "", ""
-        i, see, t = self.step, self.stops(), self.tour
-        deep, s = self.stops(self.depths()[self.depths().index(self.level()) + 1]), t["steps"][i]
-        many = lambda n, what: f"{n} {what}{'s' if n > 1 else ''}"
-        if s["kind"] == "line":
-            n = sum((self.last() or 0) < q < i for q in deep)
-            return (f"Press + to see the {many(n, 'step') if n > 1 else 'step'} skipped before this line", f"Press + for {many(n, 'skipped step')}") if n else ("Press + to see every line", "Press + for every line")
-        if s["kind"] == "chapter":
-            n = sum(q > i and t["steps"][q]["chapter"] == s["chapter"] and t["steps"][q]["kind"] != "chapter" for q in deep)
-            what = "key line" if self.level() == 2 and 3 in self.depths() else "step"
-        else:
-            n, what = sum(i < q < next((j for j in see if j > i), 10 ** 9) for q in deep) if s["kind"] == "part" else 0, "chapter"
-        return (f"Press + to see the {many(n, what)} in this {s['kind']}", f"Press + for {many(n, what)}") if n else ("Press + for more detail",) * 2
-
     def picture(self, s, w):
         """Rows of a step's diagram; Claude's have their width, and give way to the values where they do not fit."""
         if s.get("draw"):
@@ -561,11 +651,10 @@ class Reader:
         """(title, rows of text, rows of the picture) of a step: what is to be read, and nothing else. After x: the rest instead. w, wide: columns of the text and of the picture."""
         t = self.tour
         if s["kind"] == "start":
-            signs = ["Beside the code:", "", " ▶      the line that the box is about", " ┏━━━", " ┃      the way from the line before to this one", " ┗━━▶", " ┊      lines that the run passes, and why", " ↻      lines that run again", " •      lines explained already", " ×      lines that never ran", "",
-                     "The box and its arrow:", "", " →      the run goes into a function", " ←      it comes back from one", " ↻      it goes back up, or repeats lines"]
-            deep = ["How deep the tour goes:", "", " +      deeper, at the same place", " -      less deep", ""] + [f" {'▶' if n == self.level() else ' '} {n}    {LEVELS[n][0]}: {len(self.stops(n))} stops" for n in self.depths()] if len(self.depths()) > 1 else []
+            signs = ["Beside the code:", " ▶      the line that the box is about", " ┏━━━", " ┃      the way from the line before to this one", " ┗━━▶", " ┊      lines that the run passes, and why", " ↻      lines that run again", " •      lines explained already", " ×      lines that never ran", " → ←    in a title: into a function, back from it"]
+            deep = ["How the tour is nested:"] + [f"{'   ' * j}{'└─ ' if j else ''}{NAMES[n]}".ljust(20) + LEVELS[n][1] for j, n in enumerate(self.depths())] + ["+      one row in", "-      one row out", "Space  on, without going deeper than you are"] if len(self.depths()) > 1 else []
             signs = deep + ([""] if deep and self.level() > 2 else []) + (signs if self.level() > 2 else [])
-            return t["title"], self.sentences(s["text"], w), [("text" if l[:1].strip() else "pic", l) for l in signs] if t.get("idle") is not None else []
+            return t["title"], self.sentences(s["text"], w), [("text" if l.endswith(":") else "pic", l) for l in signs] if t.get("idle") is not None else []
         if s["kind"] == "move":
             vals = [] if self.more else self.values(s, wide)
             drawn = self.picture(s, wide)
@@ -627,20 +716,12 @@ class Reader:
                     st, l = part[self.scroll + r]
                     self.scr.put(y + 1 + r, at, l[:max(most, 0)], S[st])
         self.scr.put(y + h - 1, x, "┗" + "━" * (w - 2) + "┛", edge)
-        more, deep = self.extras(s), self.between()
+        more = self.extras(s)
         left = "Space: back to the step" if self.away() else f"Space: {self.below} more lines" if self.below else "Space: next"
-        x_ = "Press x to go back to the text" if self.more else "Press x to see " + (" and ".join([", ".join(more[:-1]), more[-1]]) if len(more) > 1 else more[0]) if more else ""
-        x0 = "Press x to go back" if self.more else "Press x for more" if more else ""
         self.scr.put(y + h - 1, x + 2, f" {left} ", edge)
-        for part in ((deep[0], x_), (deep[0], x0), (deep[1], x0), (deep[1],), (x0,)):          # the longest that fits
-            part = [f" {q} " for q in part if q]
-            if part and len(left) + sum(map(len, part)) + 2 * len(part) + 8 < w:
-                at = x + w - 2
-                for q in part[::-1]:
-                    at -= len(q)
-                    self.scr.put(y + h - 1, at, q, S["text"])
-                    at -= 2
-                break
+        right = "x: back" if self.more else "x: more" if more else ""
+        if right and len(left) + len(right) + 10 < w:
+            self.scr.put(y + h - 1, x + w - len(right) - 4, f" {right} ", S["text"])
 
     # -- explanations: each a list of (style, text) rows
     def full(self, b, w):
@@ -927,8 +1008,8 @@ class Reader:
         end = [("a", "ask Claude"), ("t", "tours"), (":q", "quit")]
         m = self.mode()
         if m == "tour":
-            deep, at = self.depths(), self.level()
-            return [("Space", "back to the step" if self.away() else "more" if self.below else "next"), ("Backspace", "back")] + ([("+", "deeper")] if at != deep[-1] else []) + ([("-", "less deep")] if at != deep[0] else []) + (
+            on = f"next {NAMES[self.level()].lower()}" if len(self.depths()) > 1 else "next"
+            return [("Space", "back to the step" if self.away() else "more" if self.below else on), ("Backspace", "back")] + ([("+", "in")] if self.way_in() else []) + ([("-", "out")] if self.way_out() else []) + (
                 [("x", "back to the text" if self.more else "more about it")] if self.more or self.extras(self.tour["steps"][self.step]) else []) + ([("c", "chapters")] if self.tour.get("chapters") else []) + [
                 ("T", "leave tour"), ("a", "ask Claude"), (".", "step of this line"), ("s", "box beside/under"), ("gd", "into function"), (":q", "quit")]
         if m == "ask":
@@ -1327,7 +1408,7 @@ class Reader:
 
     def at_step(self):
         s = self.tour["steps"][self.step]
-        self.more, self.scroll = False, 0
+        self.more, self.scroll, self.left_from = False, 0, None
         self.pane = "flow" if self.pane == "flow" else "note"
         if s["unit"] in self.p.units:
             u = self.p.units[s["unit"]]
