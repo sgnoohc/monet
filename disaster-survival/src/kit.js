@@ -17,28 +17,33 @@ export const MAT = {
   grass: [1.7, 1.2, [.10, .115, .045]], mulch: [1.5, .8, [.055, .034, .024]], fence: [1.05, .6, [.34, .24, .14], 1], cabinet: [1, .24, [.80, .80, .78]], quartz: [1, .24, [.78, .77, .75]],
   porcelain: [1, .24, [.85, .85, .84]], steel: [1, .3, [.35, .35, .36]], chrome: [1, .4, [.6, .6, .6]], metal: [1, .5, [.35, .36, .36]], black: [1, .4, [.02, .02, .022]], blackgloss: [1, .4, [.015, .015, .015]], bronze: [1, .4, [.03, .025, .022]],
   walnut: [1, .4, [.05, .028, .019]], frontdoor: [1, .4, [.009, .010, .017]], garagedoor: [1, .4, [.78, .77, .74]], vinyl: [1, .4, [.82, .82, .81]], mirror: [1, .6, [.8, .82, .82]], wire: [1, .5, [.8, .8, .8]], grille: [1, .4, [.75, .75, .75]],
-  lampglass: [1, .5, [.8, .75, .65]], filament: [1, 1, [.8, .7, .5]], glass: [1, 0, null], clearglass: [1, 0, null], screen: [1, 0, null], darkglass: [1, .6, [.04, .045, .05]],
+  lampglass: [1, .5, [.8, .75, .65]], filament: [1, 1, [.8, .7, .5]], glass: [1, 0, null], clearglass: [1, 0, null], tintglass: [1, 0, null], screen: [1, 0, null], darkglass: [1, .6, [.04, .045, .05]],
+  // the airport
+  terrazzo: [1.7, .35, [.56, .55, .54]], carpet: [1.3, .4, [.05, .062, .095]], ceiltile: [3.66, .5, [.72, .72, .70]], oak: [3.1, .5, [.40, .24, .125], 1], seat: [.6, .5, [.022, .023, .026]], panel: [2, .7, [.62, .63, .63]], mullion: [1, .7, [.085, .09, .095]], apron: [5, 7, [.31, .305, .29]],
+  yellowline: [1, 9, [.58, .40, .03]], whiteline: [1, 9, [.7, .7, .68]], redline: [1, 9, [.45, .03, .02]], rubber: [1, .5, [.022, .022, .024]], laminate: [1, .35, [.52, .53, .54]], navy: [1, .4, [.022, .05, .11]], tray: [1, .5, [.2, .21, .23]], lightpanel: [1, .8, [.8, .8, .8]], orange: [1, .8, [.62, .16, .02]],
+  jet: [1, 3, [.72, .73, .74]], american: [1, 3, [.6, .61, .63]], delta: [1, 3, [.7, .7, .71]], united: [1, 3, [.7, .7, .71]],
 };
 const FACES = { 'x-': 1, 'x+': 1, 'y-': 1, 'y+': 1, d: 1, u: 1 };
 
 export class Kit {
-  constructor() {
-    this.phys = new Physics(); this.parts = new Map(); this.charts = []; this.doors = []; this.fans = []; this.lamps = []; this.pads = [];
+  constructor(zone = zoneAt) {
+    this.zoneAt = zone; this.eps = zone === zoneAt ? 0 : 1e-6; this.phys = new Physics(); this.parts = new Map(); this.charts = []; this.doors = []; this.fans = []; this.lamps = []; this.pads = [];
     this.group = 'static'; this.stack = []; this.o = [0, 0, 1, 0, 0]; this.rot = 0; this.seed = 5;
   }
   rnd() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
 
   // ---- local frames: (u, v, h) with u along `angle`, v to its left ----
   push(x, y, angle = 0, h = 0) { this.stack.push(this.o); const [ox, oy, c, s, oh] = this.o, C = Math.cos(angle), S = Math.sin(angle); this.o = [ox + x * c - y * s, oy + x * s + y * c, c * C - s * S, s * C + c * S, oh + h]; return this; }
+  tilt(x, y, h, a) { this.push(x, y, 0, h); this.o = [...this.o, Math.cos(a), Math.sin(a)]; return this; } // leans back about the u axis; undo with pop
   pop() { this.o = this.stack.pop(); return this; }
-  T(p, o = this.o) { const [ox, oy, c, s, oh] = o; return [ox + p[0] * c - p[1] * s, oy + p[0] * s + p[1] * c, p[2] + oh]; }
+  T(p, o = this.o) { const [ox, oy, c, s, oh, tc, ts] = o; if (tc !== undefined) p = [p[0], p[1] * tc - p[2] * ts, p[1] * ts + p[2] * tc]; return [ox + p[0] * c - p[1] * s, oy + p[0] * s + p[1] * c, p[2] + oh]; }
 
   part(mat, zone) { const id = this.group + '|' + zone + '|' + mat; let d = this.parts.get(id); if (!d) this.parts.set(id, d = { group: this.group, zone, mat, p: [], n: [], u: [], c: [], l: [], i: [] }); return d; }
-  zone(c, n) { return this.group !== 'static' ? 'door' : zoneAt(c[0] + n[0] * .35, c[1] + n[1] * .35, c[2] + n[2] * .2); }
+  zone(c, n) { return this.group !== 'static' ? 'door' : this.zoneAt(c[0] + n[0] * .35, c[1] + n[1] * .35, c[2] + n[2] * .2); }
 
   // A light map patch covering the rectangle A, A+U, A+V (already in plan space).
   chart(A, U, V, N, den) {
-    const lu = Math.hypot(...U), lv = Math.hypot(...V), c = { A, U, V, N, iu: 1 / (lu * lu || 1), iv: 1 / (lv * lv || 1), nx: Math.max(2, Math.min(500, Math.ceil(lu / den) + 1)), ny: Math.max(2, Math.min(500, Math.ceil(lv / den) + 1)), off: .06 };
+    const lu = Math.hypot(...U), lv = Math.hypot(...V), c = { A, U, V, N, iu: 1 / (lu * lu || 1), iv: 1 / (lv * lv || 1), nx: Math.max(2, Math.min(500, Math.ceil(lu / den - this.eps) + 1)), ny: Math.max(2, Math.min(500, Math.ceil(lv / den - this.eps) + 1)), off: .06 };
     this.charts.push(c); return c;
   }
   static st(c, p) { if (c.fn) return p; const d = [p[0] - c.A[0], p[1] - c.A[1], p[2] - c.A[2]], k = (a, i) => Math.max(0, Math.min(1, (d[0] * a[0] + d[1] * a[1] + d[2] * a[2]) * i)); return [k(c.U, c.iu), k(c.V, c.iv)]; }
@@ -73,7 +78,7 @@ export class Kit {
   rbox(mat, x0, x1, y0, y1, h0, h1, r = .03, o = {}) {
     const X = [x0, x1], Y = [y0, y1], Z = [h0, h1], lo = [x0, y0, h0], hi = [x1, y1, h1], s = o.skip ? o.skip.split(' ') : [], ch = {}, r3 = [Math.min(r, (x1 - x0) / 2.01), Math.min(r, (y1 - y0) / 2.01), Math.min(r, (h1 - h0) / 2.01)];
     const pt = (ax, sg, a, b) => { const p = [0, 0, 0], A = (ax + 1) % 3, B = (ax + 2) % 3; p[ax] = sg ? hi[ax] : lo[ax]; p[A] = a ? hi[A] - r3[A] : lo[A] + r3[A]; p[B] = b ? hi[B] - r3[B] : lo[B] + r3[B]; return p; };
-    const nm = (ax, sg) => { const n = [0, 0, 0]; n[ax] = sg ? 1 : -1; const [, , c, q] = this.o; return [n[0] * c - n[1] * q, n[0] * q + n[1] * c, n[2]]; }, key = ['x', 'y', 'h'], hid = (ax, sg) => s.includes(ax === 2 ? (sg ? 'u' : 'd') : key[ax] + (sg ? '+' : '-'));
+    const nm = (ax, sg) => { const n = [0, 0, 0]; n[ax] = sg ? 1 : -1; const [, , c, q, , tc, ts] = this.o; if (tc !== undefined) [n[1], n[2]] = [n[1] * tc - n[2] * ts, n[1] * ts + n[2] * tc]; return [n[0] * c - n[1] * q, n[0] * q + n[1] * c, n[2]]; }, key = ['x', 'y', 'h'], hid = (ax, sg) => s.includes(ax === 2 ? (sg ? 'u' : 'd') : key[ax] + (sg ? '+' : '-'));
     for (let ax = 0; ax < 3; ax++) for (let sg = 0; sg < 2; sg++) if (!hid(ax, sg)) { const q = sg ? [pt(ax, 1, 0, 0), pt(ax, 1, 1, 0), pt(ax, 1, 1, 1), pt(ax, 1, 0, 1)] : [pt(ax, 0, 0, 0), pt(ax, 0, 0, 1), pt(ax, 0, 1, 1), pt(ax, 0, 1, 0)]; ch[ax * 2 + sg] = this.poly(mat, q, { ...o, solid: 0 }); }
     for (let ax = 0; ax < 3; ax++) { const A = (ax + 1) % 3, B = (ax + 2) % 3; for (const sa of [0, 1]) for (const sb of [0, 1]) { // edge running along ax between face A/sa and face B/sb
       const cA = ch[A * 2 + sa], cB = ch[B * 2 + sb]; if (!cA && !cB) continue; const p = (e, face) => { const v = [0, 0, 0]; v[ax] = e ? hi[ax] - r3[ax] : lo[ax] + r3[ax]; v[A] = face === 'A' ? (sa ? hi[A] : lo[A]) : (sa ? hi[A] - r3[A] : lo[A] + r3[A]); v[B] = face === 'B' ? (sb ? hi[B] : lo[B]) : (sb ? hi[B] - r3[B] : lo[B] + r3[B]); return v; };
@@ -86,7 +91,7 @@ export class Kit {
     const m = MAT[mat], at = this.o, F = (s, t) => this.T(f(s, t), at), nrm = (s, t) => { const e = 1e-3, t0 = Math.max(e * 2, Math.min(1 - e * 2, t)), a = F(s - e, t0), b = F(s + e, t0), c = F(s, t0 - e), d = F(s, t0 + e), p = b.map((v, i) => v - a[i]), q = d.map((v, i) => v - c[i]); let n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; const l = Math.hypot(...n) || 1; return n.map(v => v / l * (o.flip ? -1 : 1)); };
     let ch = null; if (m[1]) { const gx = o.gx || Math.max(3, Math.min(9, nu + 1)), gy = o.gy || Math.max(2, Math.min(6, nv + 1)); ch = { fn: (s, t) => [F(s, t), nrm(s, t)], nx: gx, ny: gy, off: o.off || .03, ins: o.ins || .03 }; this.charts.push(ch); }
     const cen = F(.25, .5), c2 = F(.75, .5), d = this.part(mat, o.zone || this.zone(cen.map((v, i) => (v + c2[i]) / 2), [0, 0, 0])), base = d.p.length / 3, col = o.col || [1, 1, 1];
-    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const s = i / nu, t = j / nv, p = F(s, t), n = nrm(s, t); d.p.push(...toWorld(...p)); d.n.push(n[0], n[2], -n[1]); d.u.push(s * (o.ru || 1), t * (o.rv || 1)); d.c.push(...col); d.l.push(ch, s, t); }
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const s = i / nu, t = j / nv, p = F(s, t), n = nrm(s, t); d.p.push(...toWorld(...p)); d.n.push(n[0], n[2], -n[1]); d.u.push(s * (o.ru || 1), (o.v0 || 0) + t * (o.rv || 1)); d.c.push(...col); d.l.push(ch, s, t); }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, e = c + 1; o.flip ? d.i.push(a, c, b, b, c, e) : d.i.push(a, b, e, a, e, c); }
   }
   // Straight round bar or disc stack from a to b.

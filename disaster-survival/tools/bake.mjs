@@ -3,35 +3,35 @@
 // what it can see of the others and of the sky, until the bounces have settled. Daylight and
 // lamplight are kept apart so the game can dim either. Direct sun is not stored: the game
 // draws that itself, with sharp shadows.
-// usage: node tools/bake.mjs [rays per point in the last round, default 400]
+// usage: node tools/bake.mjs [rays per point in the last round, default 400] [house or airport]
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { availableParallelism } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWorld, toWorld } from '../src/house.js';
-import { ATLAS } from '../src/kit.js';
-import { PROBES } from '../src/probes.js';
+import { ATLAS, toWorld } from '../src/kit.js';
 import { makeTracer } from './trace.mjs';
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '../assets'), k = buildWorld(), H = k.atlasH, N = ATLAS * H, NC = k.charts.length;
+const OUT = join(dirname(fileURLToPath(import.meta.url)), '../assets'), SITE = isMainThread ? process.argv[3] || 'house' : workerData.site;
+const { build, PROBES } = SITE === 'house' ? { build: (await import('../src/house.js')).buildWorld, PROBES: (await import('../src/probes.js')).PROBES } : await import(`../src/${SITE}.js`), FILE = SITE === 'house' ? 'light.bin.gz' : SITE + '.bin.gz';
+const k = build(), H = k.atlasH, N = ATLAS * H, NC = k.charts.length;
 
 if (isMainThread) {
   const t0 = Date.now(), spp = +(process.argv[2] || 400), S = (T, n) => new T(new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT)), np = PROBES.n;
   const mem = { day: S(Float32Array, N * 3), lamp: S(Float32Array, N * 3), direct: S(Float32Array, N * 3), sun: S(Float32Array, N), ok: S(Uint8Array, N), next: S(Int32Array, 1), probe: S(Float32Array, np * 36) }, sec = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
-  const pool = Array.from({ length: Math.max(1, availableParallelism() - 1) }, () => new Worker(new URL(import.meta.url), { workerData: mem })); let rays = 0;
+  const pool = Array.from({ length: Math.max(1, availableParallelism() - 1) }, () => new Worker(new URL(import.meta.url), { workerData: { ...mem, site: SITE } })); let rays = 0;
   const phase = (kind, g) => { mem.next[0] = 0; return Promise.all(pool.map(w => new Promise((res, rej) => { w.once('message', n => { rays += n; res(); }); w.once('error', rej); w.postMessage({ kind, g }); }))); };
   console.log(`light map ${ATLAS}x${H}, ${NC} charts, ${spp} rays, ${pool.length} threads`);
   await phase('direct', 6); console.log('direct light', sec()); for (let i = 1; i <= 6; i++) await phase('gather', i < 3 ? 6 : 8); console.log('bounces', sec()); await phase('gather', Math.round(Math.sqrt(spp))); await phase('smooth', 0); await phase('probe', 24); pool.forEach(w => w.terminate());
   const { day, lamp, probe, ok } = mem; let bad = 0, all = 0; for (const c of k.charts) for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) { all++; if (!ok[(c.y + y) * ATLAS + c.x + x]) bad++; }
   // per texel: log brightness plus red and blue share, stored as differences, which compress well
   const pack = (a, unit) => { const Y = new Uint16Array(N), A = new Uint8Array(N), B = new Uint8Array(N); let py = 0, pa = 0, pb = 0; for (let i = 0; i < N; i++) { const r = a[i * 3], g = a[i * 3 + 1], b = a[i * 3 + 2], s = r + g + b, y = s > 0 ? Math.max(0, Math.min(1023, Math.round((Math.log2(s / 3 / unit) + 14) * 64))) : 0, u = s > 0 ? Math.round(r / s * 255) : pa, v = s > 0 ? Math.round(b / s * 255) : pb; Y[i] = y - py; py = y; A[i] = u - pa; pa = u; B[i] = v - pb; pb = v; } const lo = Buffer.alloc(N), hi = Buffer.alloc(N); for (let i = 0; i < N; i++) { lo[i] = Y[i] & 255; hi[i] = Y[i] >> 8; } return Buffer.concat([lo, hi, Buffer.from(A.buffer), Buffer.from(B.buffer)]); };
-  const head = Buffer.from(JSON.stringify({ hash: k.hash, w: ATLAS, h: H, units: [4, 8], probes: np }) + '\n'), out = gzipSync(Buffer.concat([head, pack(day, 4), pack(lamp, 8), Buffer.from(new Float32Array(probe).buffer)]), { level: 9 }); writeFileSync(join(OUT, 'light.bin.gz'), out);
+  const head = Buffer.from(JSON.stringify({ hash: k.hash, w: ATLAS, h: H, units: [4, 8], probes: np }) + '\n'), out = gzipSync(Buffer.concat([head, pack(day, 4), pack(lamp, 8), Buffer.from(new Float32Array(probe).buffer)]), { level: 9 }); writeFileSync(join(OUT, FILE), out);
   console.log(`done in ${sec()}, ${(rays / 1e6).toFixed(0)}M rays, hidden points ${(100 * bad / all).toFixed(1)}%, file ${(out.length / 1e6).toFixed(1)} MB, hash ${k.hash}`);
 } else {
   const { day, lamp, direct, sun, ok, next, probe } = workerData, { trace, hit, nr, al, uv } = makeTracer(k), sky = JSON.parse(readFileSync(join(OUT, 'sky.json'))), eb = readFileSync(join(OUT, 'env.bin')), env = new Float32Array(eb.buffer.slice(eb.byteOffset, eb.byteOffset + eb.length)), [EW, EH] = sky.env, SUN = sky.sun, SL = sky.light;
   let s0 = 1; const rnd = () => { s0 ^= s0 << 13; s0 ^= s0 >>> 17; s0 ^= s0 << 5; return (s0 >>> 0) / 4294967296; }, P2 = Math.PI * 2, D = [0, 0, 0], sd = [0, 0, 0], sl = [0, 0, 0];
-  const LC = { dome: [1, .72, .44], bulb: [1, .55, .3], can: [1, .8, .58], cool: [.92, .97, 1] }, SIZE = { bulb: .08, dome: .3, can: .16, cool: .3 }, lamps = k.lamps.map(l => [...toWorld(...l.p), ...LC[l.kind].map(v => v * l.i), l.i, SIZE[l.kind], l.kind === 'can' ? 1 : 0]);
+  const LC = { dome: [1, .72, .44], bulb: [1, .55, .3], can: [1, .8, .58], cool: [.92, .97, 1], panel: [1, .95, .87] }, SIZE = { bulb: .08, dome: .3, can: .16, cool: .3, panel: .5 }, lamps = k.lamps.map(l => [...toWorld(...l.p), ...LC[l.kind].map(v => v * l.i), l.i, SIZE[l.kind], l.kind === 'can' || l.kind === 'panel' ? 1 : 0]);
   const cosDir = (nx, ny, nz, a, b) => { const r = Math.sqrt(a), t = b * P2, sg = nz >= 0 ? 1 : -1, q = -1 / (sg + nz), w = nx * ny * q, x = r * Math.cos(t), y = r * Math.sin(t), z = Math.sqrt(1 - a); D[0] = x * (1 + sg * nx * nx * q) + y * w + z * nx; D[1] = x * sg * w + y * (sg + ny * ny * q) + z * ny; D[2] = -x * sg * nx - y * ny + z * nz; };
   const lampAt = (x, y, z, nx, ny, nz, out) => { out[0] = out[1] = out[2] = 0; for (const l of lamps) { const ax = l[0] - x, ay = l[1] - y, az = l[2] - z, d2 = ax * ax + ay * ay + az * az; if (d2 > 200 || ax * nx + ay * ny + az * nz < -.05) continue; let f = 0; const m = l[6] / d2 > .02 ? 24 : 6; for (let i = 0; i < m; i++) { const j = l[7], a = i * 2.39996, r = Math.sqrt((i + .5) / m) * .55 * j, X = ax + Math.cos(a) * r, Y = ay + ((i * .618) % 1 - .5) * j * .4, Z = az + Math.sin(a) * r, d = Math.hypot(X, Y, Z), c = (X * nx + Y * ny + Z * nz) / d; if (c <= 0 || d > .06 && trace(x, y, z, X / d, Y / d, Z / d, d - .05, true)) continue; f += c / (d * d + .02) / m * (l[8] ? 2.4 * Math.max(0, Y / d) ** 1.5 : 1); } out[0] += l[3] * f; out[1] += l[4] * f; out[2] += l[5] * f; } };
   // light arriving at a point: sky where a ray escapes, otherwise whatever the surface it meets reflects

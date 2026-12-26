@@ -21,6 +21,9 @@
   #choose { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(390px, 88vw); background: #10191fe6; padding: 18px 20px 14px; border-radius: 8px; pointer-events: auto; } #choose[hidden] { display: none; } #choose b { display: block; font-size: 19px; margin-bottom: 12px; }
   #choose button { display: block; width: 100%; margin: 0 0 8px; padding: 11px 16px; text-align: left; font-size: 18px; background: #ffffff14; color: #fff; touch-action: none; } #choose .on { background: #f2b632; color: #1b1405; } #choose p { margin: 10px 0 0; font-size: 14px; color: #c9d4da; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; display: grid; place-items: center; font-size: 22px; color: #dbe5ea; }
+  #end { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px; text-align: center; background: #05080a; } #end[hidden] { display: none; } #end svg { display: none; width: min(46vh, 60vw); height: auto; margin-bottom: 10px; }
+  #end h2 { margin: 0; font-size: clamp(40px, 9vh, 84px); line-height: 1.05; letter-spacing: -.02em; } #end p { margin: 0; max-width: 34em; } #reason { font-size: clamp(18px, 3vh, 26px); font-weight: 600; } #retry { margin-top: 18px; padding: 11px 26px; font-size: 18px; background: #f2b632; color: #1b1405; }
+  #end.lost { background: radial-gradient(circle at 50% 42%, #cf1a12 0%, #b1120c 45%, #7d0905 100%); } #end.lost svg { display: block; } #end.lost h2, #end.lost p { color: #1d0202; } #end.lost #retry { background: #1d0202; color: #f6c9c5; } .playing #end { cursor: default; }
   #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); background: #10191fcc; padding: 6px 14px; border-radius: 6px; white-space: nowrap; }
   #prompt:empty { display: none; }
   #menu { position: fixed; inset: 0; display: flex; align-items: flex-end; padding: clamp(20px, 5vw, 64px); background: linear-gradient(75deg, #0d171eeb 0%, #0d171ea8 38%, transparent 70%); }
@@ -48,9 +51,16 @@
 <div class="hud" id="prompt"></div>
 <div class="hud" id="choose" role="dialog" aria-label="Where to drive" hidden><b>Where do you want to drive?</b><div></div><p></p></div>
 <div id="fade"></div>
+<div id="end" role="alertdialog" aria-labelledby="ended" hidden>
+  <svg viewBox="0 0 240 214" aria-label="Skull and crossbones" role="img"><g fill="#1d0202">
+    <g id="bone" transform="rotate(27 120 146)"><path d="M26 137H214V155H26Z"/><circle cx="22" cy="134" r="14"/><circle cx="22" cy="158" r="14"/><circle cx="218" cy="134" r="14"/><circle cx="218" cy="158" r="14"/></g><use href="#bone" transform="matrix(-1 0 0 1 240 0)"/>
+    <path stroke="#c3170f" stroke-width="7" d="M120 8C70 8 42 43 42 86c0 22 7 36 21 46 7 5 10 11 10 20v13c0 9 6 14 15 14h64c9 0 15-5 15-14v-13c0-9 3-15 10-20 14-10 21-24 21-46 0-43-28-78-78-78Z"/></g>
+    <g fill="#c3170f"><path d="M65 92c0-14 9-22 23-21 14 1 22 9 21 22-1 14-10 23-23 23-13 0-21-9-21-24ZM175 92c0-14-9-22-23-21-14 1-22 9-21 22 1 14 10 23 23 23 13 0 21-9 21-24Z"/><path d="M120 109c6 7 12 16 12 23 0 6-8 7-12 1-4 6-12 5-12-1 0-7 6-16 12-23Z"/><path d="M94 153h5v24h-5zM107 153h5v26h-5zM117.500 153h5v26h-5zM128 153h5v26h-5zM141 153h5v24h-5z"/></g></svg>
+  <h2 id="ended"></h2><p id="reason"></p><p id="why"></p><button id="retry"></button>
+</div>
 <main id="menu"><div>
   <h1>Hurricane Survival</h1>
-  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases, follow the green trail to the car and drive away before the hurricane arrives.</p>
+  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases, follow the green trail to the car and drive to the airport before the hurricane arrives. There, go through security and catch the right flight.</p>
   <dl>
     <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
     <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>

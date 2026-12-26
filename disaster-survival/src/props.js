@@ -1,8 +1,7 @@
 // Things that can move: water, food, clothes, the three suitcases and the bags around them.
 // They are not in the baked light, so each one is lit from the light probes where it stands.
-import { THREE, A, U, lightAt } from './render.js';
+import { THREE, A, U, lightAt, site } from './render.js';
 import { toWorld, toPlan } from './kit.js';
-import { zoneAt } from './plan.js';
 import { ITEMS, SUITCASES, LUGGAGE, block } from './packing.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
@@ -91,7 +90,7 @@ export class Prop {
   put([x, y, h], turn = 0) { this.g.position.set(...toWorld(x, y, h)); this.g.rotation.set(0, turn * PI / 180, 0); this.light(); return this; }
   light() { // daylight, lamplight and reflections of the room it is in
     const p = this.g.position, [x, y] = toPlan(p.x, p.z), [d, l] = lightAt(x, y, p.y / .3048 + .4), D = U.dayLevel.value, L = U.lampLevel.value; for (let i = 0; i < 6; i++) this.six.value[i].set(d[i * 3] * D + l[i * 3] * L, d[i * 3 + 1] * D + l[i * 3 + 1] * L, d[i * 3 + 2] * D + l[i * 3 + 2] * L);
-    if (this.dim) for (const v of this.six.value) v.multiplyScalar(this.dim); const env = A.roomEnv?.[zoneAt(x, y)]?.[0] || A.outEnv; for (const m of this.mats.values()) m.envMap = env;
+    if (this.dim) for (const v of this.six.value) v.multiplyScalar(this.dim); const env = A.roomEnv?.[site.zoneAt(x, y)]?.[0] || A.outEnv; for (const m of this.mats.values()) m.envMap = env;
   }
 }
 
@@ -171,6 +170,11 @@ export class Props {
       this.run(.6, t => { const e = ease(t); c.p.blob.visible = false; g.position.set(...['x', 'y', 'z'].map(k => a[k] * (1 - e) ** 2 + 2 * over[k] * e * (1 - e) + b[k] * e * e)); g.quaternion.slerpQuaternions(qa, qb, ease(Math.min(1, t * 1.4))); c.p.pull.scale.x = Math.max(.01, 1 - t * 2); if (t > .5) c.p.pull.visible = false; if (t > .8) c.p.dim = .35; c.p.light(); }, .45 + n * .38); });
     this.rolling = []; this.run(.6, t => car.gate(1 - t), 2.2);
   }
+  // Into another place: the suitcases stand behind the player again.
+  move(scene, phys, player) { this.phys = phys; this.anim = []; this.way = [player.pos.clone()]; const d = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); this.rolling = [...this.cases.values()].map((p, n) => { const gap = .8 + n * .46, at = player.pos.clone().addScaledVector(d, -gap); at.y = phys.floorAt(at.x, at.z); scene.add(p.g, p.blob); p.g.visible = p.blob.visible = true; p.dim = 0; p.glow.value = 0; p.lid.rotation.x = 0; const c = { p, up: 1, flat: p.g.quaternion.clone(), at, dir: d.clone(), gap }; this.stand(c); p.light(); return c; }); }
+  // Onto a moving belt, one after another: from x, z along -z to each one's stop. y: height of the belt.
+  ride({ x, y, z, stops, speed }) { this.rolling.forEach((c, n) => { const g = c.p.g, a = g.position.clone(), qa = g.quaternion.clone(), qb = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, PI / 2, 0)); c.p.blob.visible = false; this.run(.5, t => { const e = ease(t); g.position.set(a.x + (x - a.x) * e, a.y + (y - a.y) * e + Math.sin(e * PI) * .35, a.z + (z - a.z) * e); g.quaternion.slerpQuaternions(qa, qb, e); c.p.pull.scale.x = Math.max(.01, 1 - t); if (t > .9) c.p.pull.visible = false; c.p.light(); }, n * .62); this.run((z - stops[n]) / speed, t => { g.position.set(x, y, z + (stops[n] - z) * t); c.p.light(); }, n * .62 + .5); }); this.rolling = []; }
+  lift(player) { this.way = [player.pos.clone()]; this.rolling = [...this.cases.values()].map((p, n) => { const c = { p, up: 0, flat: p.g.quaternion.clone(), at: p.g.position.clone(), dir: new THREE.Vector3(player.pos.x - p.g.position.x, 0, player.pos.z - p.g.position.z).normalize(), gap: .8 + n * .46 }; this.run(.5, t => { c.up = ease(t); if (t > .5) p.blob.visible = true; }, n * .15); return c; }); }
   run(time, fn, wait = 0) { this.anim.push({ t: -wait, time, fn }); }
   // Returns true while something moves, so the sun's shadows get redrawn. `aim` is what the player can use right now.
   update(dt, aim) {

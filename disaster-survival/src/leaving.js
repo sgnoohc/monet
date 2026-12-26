@@ -10,7 +10,7 @@ export const PLACES = [{ id: 'airport', name: 'Airport' }, { id: null, name: 'St
 const NEAR = 2, LOAD = 2.9, DARK = .8, ARRIVE = 2.3, LIGHT = 3.4; // metres; seconds
 export class Leaving {
   // packing: not yet. haul: suitcases roll behind the player. load: they go in. ready: get in. choose: where to? drive: the screen goes black. there: arrived.
-  constructor() { this.stage = 'packing'; this.t = 0; this.pick = 0; this.place = null; }
+  constructor() { this.stage = 'packing'; this.t = 0; this.pick = 0; this.place = null; this.hold = false; } // hold: stay dark until the next place is ready
   go(stage) { this.stage = stage; this.t = 0; }
   // What the use button does at the car, or null when out of reach, facing away or behind the garage door.
   target(p, yaw) {
@@ -24,7 +24,7 @@ export class Leaving {
   get black() { return this.stage !== 'drive' ? 0 : Math.min(1, this.t / DARK, Math.max(0, (LIGHT - this.t) / (LIGHT - ARRIVE))); } // 0 clear, 1 black
   // Returns 'loaded' or 'arrive' at the moment that happens.
   update(dt) {
-    const was = this.t; this.t += dt;
+    const was = this.t; this.t += dt; if (this.stage === 'drive' && this.hold) this.t = Math.min(this.t, ARRIVE - .01);
     if (this.stage === 'load' && this.t >= LOAD) { this.go('ready'); return 'loaded'; }
     if (this.stage === 'drive') { if (was < ARRIVE && this.t >= ARRIVE) return 'arrive'; if (this.t >= LIGHT) this.go('there'); }
   }

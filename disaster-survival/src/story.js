@@ -7,7 +7,7 @@ export const ROOMS = [...new Set(rooms.map(r => r[0]))].filter(n => !/hall|close
 export const WARNING = 90; // seconds between the last room and the hurricane
 
 export class Story {
-  constructor() { this.phase = 'explore'; this.seen = new Set(); this.left = WARNING; } // explore, warning, then hurricane, or away (driving) and there (arrived)
+  constructor() { this.phase = 'explore'; this.seen = new Set(); this.left = WARNING; } // explore, warning, then hurricane, or away (driving) and there (at the airport; boarding.js takes over)
   get unseen() { return ROOMS.filter(n => !this.seen.has(n)); }
   update(dt, room) { // call only while playing, so pausing also stops the clock
     if (this.phase === 'explore') { if (ROOMS.includes(room)) this.seen.add(room); if (!this.unseen.length) this.phase = 'warning'; }

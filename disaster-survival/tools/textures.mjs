@@ -35,6 +35,11 @@ const J = {
   denim() { save('denim_c', 512, grade(load('denim_fabric_diff.jpg', 512).d, [70, 82, 104], .9, .5), 80); save('denim_n', 512, load('denim_fabric_nor_gl.jpg', 512).d, 80); },
   jersey() { save('jersey_c', 512, grade(load('cotton_jersey_diff.jpg', 512).d, [225, 225, 225], .8, 0), 80); save('jersey_n', 512, load('cotton_jersey_nor_gl.jpg', 512).d, 80); },
   rock() { save('rock_c', 1024, grade(load('rock_diff.jpg').d, [200, 199, 199], 1, .25), 80); save('rock_n', 1024, load('rock_nor_gl.jpg').d, 80); },
+  // the airport (ambientCG, 1K)
+  terrazzo() { save('terrazzo_c', 1024, grade(load('Terrazzo001/Terrazzo001_1K-JPG_Color.jpg').d, [203, 200, 195], .85, .3), 80); save('terrazzo_n', 512, load('Terrazzo001/Terrazzo001_1K-JPG_NormalGL.jpg', 512).d, 75); },
+  carpet() { save('carpet_c', 1024, grade(load('Carpet012/Carpet012_1K-JPG_Color.jpg').d, [58, 67, 88], .8, .1), 74); save('carpet_n', 512, load('Carpet012/Carpet012_1K-JPG_NormalGL.jpg', 512).d, 75); },
+  ceiltile() { save('ceiltile_c', 1024, grade(load('OfficeCeiling001/OfficeCeiling001_1K-JPG_Color.jpg').d, [222, 221, 217], 1.6, .2), 80); save('ceiltile_n', 1024, load('OfficeCeiling001/OfficeCeiling001_1K-JPG_NormalGL.jpg').d, 78); },
+  leather() { save('leather_n', 512, load('Leather030/Leather030_1K-JPG_NormalGL.jpg', 512).d, 80); },
   shingle() { // laminated asphalt shingles: 8 courses of 5.6 inches per tile
     const s = 1024, n = 8, h = new Float32Array(s * s), t = new Float32Array(s * s), ch = s / n;
     for (let r = 0; r < n; r++) { const tabs = []; let x = 0; while (x < s - 60) { const w = 60 + rnd() * 150; tabs.push([x, Math.min(s, x + w), rnd() < .5, .93 + rnd() * .14]); x += w; } tabs[tabs.length - 1][1] = s; const sh = rnd() * s | 0;

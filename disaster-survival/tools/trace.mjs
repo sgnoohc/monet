@@ -1,6 +1,6 @@
 // Ray casting against the house for the light baker and the hole check.
 import { MAT } from '../src/kit.js';
-const SKIP = new Set(['glass', 'clearglass', 'screen', 'lampglass', 'filament']); // light passes through these
+const SKIP = new Set(['glass', 'clearglass', 'tintglass', 'screen', 'lampglass', 'filament', 'lightpanel']); // light passes through these
 export function makeTracer(k) { // closet doors are left out, so opening one never reveals a pitch black closet
   const T = [], alb = [], luv = [], off = new Set(k.doors.filter(d => /closet doors|linen/.test(d.name)).map(d => 'door' + d.id)); for (const d of k.parts.values()) { if (SKIP.has(d.mat) || d.group.startsWith('fan') || off.has(d.group.split('.')[0])) continue; const a = MAT[d.mat][2]; for (let i = 0; i < d.i.length; i += 3) { const [p, q, r] = [d.i[i] * 3, d.i[i + 1] * 3, d.i[i + 2] * 3]; T.push(d.p[p], d.p[p + 1], d.p[p + 2], d.p[q] - d.p[p], d.p[q + 1] - d.p[p + 1], d.p[q + 2] - d.p[p + 2], d.p[r] - d.p[p], d.p[r + 1] - d.p[p + 1], d.p[r + 2] - d.p[p + 2]); for (let c = 0; c < 3; c++) alb.push(Math.min(.9, a[c] * d.c[p + c])); for (const v of [d.i[i], d.i[i + 1], d.i[i + 2]]) luv.push(d.l[v * 2], d.l[v * 2 + 1]); } }
   // bounding volume tree, split where it costs least
