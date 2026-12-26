@@ -185,7 +185,7 @@ class Reader:
     def rows(self):
         """Rows of code. A tour takes the lower part of the window for its box."""
         n = max(self.size()[0] - 2, 1)
-        return max(8, min(15, n // 3)) if self.under() else n
+        return max(8, min(20, n * 2 // 5)) if self.under() else n
 
     def columns(self):
         """x and width of the code, x and width of the notes, x of the line between them"""
@@ -213,6 +213,7 @@ class Reader:
         self.top = max(0, min(max(self.y - rows + 1 + min(3, rows // 4), min(self.top, self.y - min(3, rows // 4))), max(self.f_lines - 1, 0)))
         cx, cw, nx, nw, bar = self.columns()
         self.draw_head(w)
+        self.trail()
         cur = self.block()
         for r in range(rows):
             i = self.top + r
@@ -243,7 +244,7 @@ class Reader:
         self.win.refresh()
 
     def gutter(self):
-        return (len(str(max(len(self.f.lines), 1))) + 3) if self.cfg["numbers"] else 2
+        return ((len(str(max(len(self.f.lines), 1))) + 3) if self.cfg["numbers"] else 2) + (3 if self.boxed() else 0)
 
     def draw_head(self, w):
         u = self.unit
@@ -258,7 +259,7 @@ class Reader:
             self.scr.put(0, max(len(left) + 2, w - len(right)), right, S["status"])
 
     def draw_code(self, y, x, w, i, here):
-        num, d = self.gutter(), self.data()
+        num, d = self.gutter() - (3 if self.boxed() else 0), self.data()
         text = self.f.lines[i]
         room = w - num
         self.left = max(0, self.x - room + 4) if i == self.y and self.x >= room - 2 else self.left if self.x >= room - 2 else 0
@@ -269,9 +270,16 @@ class Reader:
         on = now is not None and now[0] <= i + 1 <= now[1]
         if self.cfg["numbers"]:
             self.scr.put(y, x, f"{i + 1:{num - 3}d}", S["tour"] | curses.A_REVERSE if on else S["title"] if i == self.y else S["lineno"])
-        self.scr.put(y, x + num - 2, "▶" if on else sign, S["tour" if on else st])
+        if self.boxed():
+            sign, st = ("▶", self.colour()) if on else ("↻", "watch") if i + 1 in self.redo else ("×", "dim") if i + 1 in self.idle else ("•", "dim") if i + 1 in self.known else (" ", "dim")
+            self.scr.put(y, x + num, self.lane.get(i + 1, ""), S[self.colour()])
+        self.scr.put(y, x + num - 2, sign, S[st])
+        num, room = self.gutter(), w - self.gutter()
+        if self.boxed() and i + 1 in self.tags:
+            text = text[:self.left + max(room - len(self.tags[i + 1]) - 3, 0)]
+            self.scr.put(y, x + w - len(self.tags[i + 1]) - 2, self.tags[i + 1], S["watch"])
         x0, a = x + num, self.left
-        if self.boxed() and now and not on and i != self.y:           # a tour: only its lines keep their colours
+        if self.boxed() and now and not on and i != self.y and i + 1 not in self.redo:           # a tour: only its lines keep their colours
             self.scr.put(y, x0, text[a:a + room], S["dim"])
             return
         self.scr.put(y, x0, text[a:a + room], S["code"])
@@ -313,6 +321,43 @@ class Reader:
         """The tour's box is on the screen: under the code, or beside it in a low window or if so chosen (s)."""
         return bool(self.tour) and self.pane == "note"
 
+    def colour(self):
+        """Of the arrow and the box: how the run came to this step."""
+        return {"enter": "in", "return": "out", "loop": "watch"}.get((self.tour["steps"][self.step].get("arrow") or {}).get("kind"), "tour")
+
+    def trail(self):
+        """What the tour draws beside the code: the arrow from the line before, why lines were passed, what was explained, runs again, or never ran."""
+        self.lane, self.tags, self.redo, self.idle, self.known = {}, {}, set(), set(), set()
+        if not self.boxed():
+            return
+        t, s = self.tour, self.tour["steps"][self.step]
+        for u in self.f.units:
+            self.idle.update(u.start + l for l in t.get("idle", {}).get(u.id, ()))
+        for q in t["steps"][:self.step]:
+            u = self.p.units.get(q["unit"])
+            if q["kind"] == "line" and u and u.file is self.f:
+                self.known.update(range(u.start + q["line"], u.start + q["end"] + 1))
+        u, arrow = self.p.units.get(s["unit"]), s.get("arrow")
+        if u is None or u.file is not self.f or not arrow:
+            return
+        b, other = u.start + s["line"], self.p.units.get(arrow.get("unit"))
+        self.redo = {u.start + l for l in s.get("again", ())}
+        if other is None:
+            return
+        a = other.start + arrow["line"]
+        if other.file is not self.f:
+            self.lane[b] = "═▶"
+            self.tags[b] = f"◀ from {other.file.rel.rsplit('/', 1)[-1]} line {a}"
+        elif a != b:
+            down = a < b
+            self.lane = {l: "│" for l in range(min(a, b) + 1, max(a, b))}
+            self.lane[a], self.lane[b] = "┌─" if down else "└─", "└▶" if down else "┌▶"
+            if not self.top < a <= self.top + self.rows():
+                self.tags[b] = f"◀ from line {a}"
+        for x, y, reason in s.get("passed", ()):
+            self.lane.update({l: "┊" for l in range(u.start + x, u.start + y + 1)})
+            self.tags[max(u.start + x, min(self.top + 1, u.start + y))] = "passed: " + reason
+
     def under(self):
         return self.boxed() and self.cfg.get("tour", "under") == "under" and self.size()[0] >= 20
 
@@ -337,6 +382,8 @@ class Reader:
 
     def extras(self, s):
         """What the box keeps back, by name."""
+        if s["kind"] == "move":
+            return []
         got = [("values", s.get("values") and s.get("pic")), ("why", s.get("why")), ("new words", s.get("terms")), ("a question", s.get("question")), ("so far", s.get("recap"))]
         return [n for n, there in got if there]
 
@@ -344,7 +391,12 @@ class Reader:
         """(title, rows of text, rows of the picture) of a step: what is to be read, and nothing else. After x: the rest instead."""
         t = self.tour
         if s["kind"] == "start":
-            return t["title"], self.sentences(s["text"], w), []
+            signs = ["Beside the code:", "", " ▶      the line that the box is about", " ┌─", " │      the way from the line before to this one", " └▶", " ┊      lines that the run passes, and why", " ↻      lines that run again", " •      lines explained already", " ×      lines that never ran", "",
+                     "The box and its arrow:", "", " →      the run goes into a function", " ←      it comes back from one", " ↻      it goes back up, or repeats lines"]
+            return t["title"], self.sentences(s["text"], w), [("pic", l) for l in signs] if t.get("idle") is not None else []
+        if s["kind"] == "move" and not self.more:
+            vals = self.values(s, lesson.PIC)
+            return s["head"], self.sentences(s["text"], w), [("pic", l) for l in s["pic"]] + ([("text", "")] if s["pic"] and vals else []) + vals
         if not self.more:
             return s["head"], self.sentences(s["text"], w), [("pic", l) for l in s["pic"]] if s.get("pic") else self.values(s, lesson.PIC)
         out = []
@@ -372,7 +424,7 @@ class Reader:
         h = rows + 2
         self.scroll = max(0, min(self.scroll, n - rows))
         self.below, self.fits = max(0, n - self.scroll - rows), rows
-        edge = S["tour"]
+        edge = S[self.colour()]
         self.scr.put(y, x, "┏" + "━" * (w - 2) + "┓", edge)
         self.scr.put(y, x + 2, f" {title[:w - 8]} ", edge | curses.A_REVERSE)
         for r in range(rows):
@@ -954,6 +1006,11 @@ class Reader:
             a, b, first, last = self.lesson()
             if self.under():                    # its lines right above the box
                 self.top = max(0, min(b + 3 - self.rows(), a - 4))
+                came = s.get("arrow") or {}
+                if came.get("unit") in self.p.units and self.p.units[came["unit"]].file is self.f:       # both ends of an arrow that goes up, if they fit
+                    far = self.p.units[came["unit"]].start + came["line"]
+                    if b < far <= a + self.rows() - 5:
+                        self.top = max(0, far + 1 - self.rows())
             else:                               # its piece of code from the top of the window, the step's lines in any case
                 self.top = max(0, first - 3 if b - first < self.rows() - 6 else a - 4)
         else:

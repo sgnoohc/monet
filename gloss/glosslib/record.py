@@ -2,9 +2,11 @@
 
 This file is run by the program's own Python, so it uses nothing but the standard library, and does not import the rest of gloss:
     python record.py PLAN.json OUT.json (-m MODULE | -c CODE | SCRIPT.py) ARGUMENTS ...
-PLAN: {"units": [[file, first line, last line, id], ...], "heads": {file: {line: first line of its statement}}, "visits": how many rounds of a loop, and calls of a function, are written down}
-OUT:  {"events": [{"unit", "call", "depth", "line", "visit", "begin", "was": {name: value}, "set": {name: value}, "back": value}, ...], "exit": how the program ended}
+PLAN: {"units": [[file, first line, last line, id], ...], "heads": {file: {line: first line of its statement}}, "starts": [ids: only what runs inside these; none: everything],
+       "visits": how many rounds of a loop, and calls of a function, are written down with their values}
+OUT:  {"events": [{"unit", "call", "depth", "line", "visit", "begin", "was": {name: value}, "set": {name: value}, "back": value}, ...], "path": [...], "exit": how the program ended}
 An event is one statement that has run: `begin` counts when it started, `was` holds what changed since the event before it, `set` what is new or different after it, `back` what the function returned. Line 0 of a call holds its arguments.
+The path is the whole run without values: ["c", unit, call] a function is entered, ["l", line] a statement begins, ["r", value or null] the function is left. Nothing is left out of it.
 A value is a small dictionary: see value().
 """
 import json
@@ -16,6 +18,7 @@ import threading
 
 MANY = 40                                       # numbers kept of a long array
 MOST = 40000                                    # events
+LONG = 1000000                                  # moves of the path
 
 
 def number(x):
@@ -85,7 +88,7 @@ class Recorder:
     """Follows the program. The first `visits` rounds of the first `visits` calls of a function are written down, and after that only statements that never ran before, so that no line that ran is missing."""
 
     def __init__(self, plan):
-        self.units, self.heads, self.most = {}, {}, int(plan.get("visits", 3))
+        self.units, self.heads, self.most, self.starts, self.path = {}, {}, int(plan.get("visits", 3)), set(plan.get("starts", ())), []
         for f, a, b, i in plan["units"]:
             self.units.setdefault(os.path.realpath(f), []).append((a, b, i))
         for f, own in plan.get("heads", {}).items():            # {line: first line of its statement}
@@ -96,7 +99,7 @@ class Recorder:
     def unit(self, code):
         if code not in self.known:
             i, f = None, os.path.realpath(code.co_filename)
-            if not code.co_name.startswith("<"):
+            if not code.co_name.startswith("<") and code.co_flags & 1:         # not the body of a class, which runs when its file is imported
                 for a, b, u in self.units.get(f, ()):
                     if a <= code.co_firstlineno <= b:
                         i = u
@@ -122,10 +125,14 @@ class Recorder:
         if known is None or len(self.events) >= MOST:
             return None
         u, own = known
+        if self.starts and not self.depth and u not in self.starts:
+            return None
         self.calls[u] = c = self.calls.get(u, 0) + 1
         self.times[frame.f_code] = times = self.times.get(frame.f_code, 0) + 1
         self.depth += 1
         self.clock += 1
+        path = self.path if len(self.path) < LONG else []
+        path.append(["c", u, c])
         start, depth, first = self.clock, self.depth, self.look(frame) if times <= self.most else None
         now = {"line": None, "want": False, "vars": first, "was": {}, "begin": 0, "rounds": {}, "told": False}
 
@@ -149,7 +156,11 @@ class Recorder:
                 now["vars"] = new
             if event == "return":
                 self.depth = depth - 1
+                self.off = True
+                path.append(["r", value(arg) if now["told"] else None])
+                self.off = False
                 return step
+            path.append(["l", line])
             now["rounds"][line] = n = now["rounds"].get(line, 0) + 1
             before, now["line"] = now["want"], line
             now["want"] = (u, line) not in self.ran or (times <= self.most and n <= self.most)
@@ -194,7 +205,7 @@ def main(argv):
     except BaseException as e:
         end = f"{type(e).__name__}: {e}"
     with open(out, "w") as f:
-        json.dump({"events": r.events, "exit": end}, f)
+        json.dump({"events": r.events, "path": r.path, "exit": end}, f)
     return 0 if end == "finished" else 1
 
 

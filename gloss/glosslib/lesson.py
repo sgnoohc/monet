@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 
-from . import llm, pic
+from . import llm, pic, route
 
 PIC = 62                                        # columns of a diagram
 TEXT = {"type": "string"}
@@ -64,8 +64,9 @@ def command(p, text):
     raise llm.ClaudeError(f"--run: {w[0]!r} is neither python, a .py file, nor a command in pyproject.toml")
 
 
-def record(p, units, text, visits=3, timeout=1800):
-    """Run the program and write down what the lines of `units` do -> {"events", "exit"}."""
+def record(p, starts, text, visits=3, timeout=1800):
+    """Run the program and write down what every function of the project does from `starts` on -> {"events", "path", "exit"}."""
+    units = list(p.units)
     python, rest = command(p, text)
     roots = {p.root}
     for f in p.files:                           # the folder from which its packages are imported
@@ -77,7 +78,7 @@ def record(p, units, text, visits=3, timeout=1800):
     with tempfile.TemporaryDirectory() as d:
         a, b = os.path.join(d, "plan.json"), os.path.join(d, "out.json")
         with open(a, "w") as f:
-            json.dump({"visits": visits, "heads": {f.path: statements(f) for f in {p.units[i].file for i in units}}, "units": [[p.units[i].file.path, p.units[i].start, p.units[i].end, i] for i in units]}, f)
+            json.dump({"visits": visits, "starts": list(starts), "heads": {f.path: statements(f) for f in {p.units[i].file for i in units}}, "units": [[p.units[i].file.path, p.units[i].start, p.units[i].end, i] for i in units]}, f)
         env = dict(os.environ, PYTHONPATH=os.pathsep.join([*sorted(roots), *filter(None, [os.environ.get("PYTHONPATH")])]), PYTHONDONTWRITEBYTECODE="1")
         r = subprocess.run([python, os.path.join(os.path.dirname(os.path.abspath(__file__)), "record.py"), a, b, *rest], capture_output=True, text=True, timeout=timeout, env=env, stdin=subprocess.DEVNULL)
         if not os.path.exists(b):
@@ -131,6 +132,7 @@ class Run:
     """The recorded run: which statements ran, in which order, and what they did."""
 
     def __init__(self, p, rec):
+        self.path = (rec or {}).get("path", [])
         self.p, self.ev, self.own, self.by = p, sorted((rec or {}).get("events", []), key=lambda e: e["begin"]), {}, {}
         for e in self.ev:
             self.by.setdefault((e["unit"], e["call"]), []).append(e)
@@ -143,24 +145,27 @@ class Run:
     @classmethod
     def read(cls, p, starts, most=400):
         """Without a run: the statements in the order in which the code calls them, as far as can be seen, each once and without values."""
-        r, ev, seen = cls(p, None), [], set()
+        r, ev, seen, path = cls(p, None), [], set(), []
 
         def go(i, depth):
             seen.add(i)
             u = p.units[i]
             own = r.heads(u.file)
+            path.append(["c", i, 1])
             ev.append({"unit": i, "call": 1, "depth": depth, "line": 0, "visit": 1, "begin": len(ev), "set": {}})
             for l in range(u.start, u.end + 1):
                 if own.get(l) == l and len(ev) < most and not re.match(r"\s*(async\s+)?def\s|\s*@", u.file.lines[l - 1]):
+                    path.append(["l", l])
                     ev.append({"unit": i, "call": 1, "depth": depth, "line": l, "visit": 1, "begin": len(ev), "set": {}})
                     for c in u.calls:
                         for q in c.targets if c.sure and own.get(c.line) == l else ():
                             if q in p.units and q not in seen and depth < 40:
                                 go(q, depth + 1)
+            path.append(["r", None])
         for i in starts:
             if i not in seen:
                 go(i, 1)
-        return cls(p, {"events": ev})
+        return cls(p, {"events": ev, "path": path})
 
     def way(self, e):
         """The functions that are open at an event, outermost first."""
@@ -415,9 +420,8 @@ def teach(p, notes, plan, k, run, model):
 def make_tour(p, notes, question, starts, model=None, run=None, jobs=6, say=lambda text: None, rec=None, only=None):
     """Record, plan, teach and save a tour -> (tour, dollars). run: the command that shows what the tour is about; rec: its recording, if there is one; only: chapters to teach (to try it)."""
     if run and rec is None:
-        units = p.reach(starts, notes.links())
         say(f"running {run!r} and writing down what its lines do ...")
-        rec = record(p, units, run)
+        rec = record(p, starts, run)
         say(f"  the program {rec['exit']}; {len(rec['events']):,} statements written down in {len({e['unit'] for e in rec['events']})} functions")
     r = Run(p, rec) if rec else Run.read(p, starts)
     r.real = bool(rec)
@@ -438,8 +442,9 @@ def make_tour(p, notes, question, starts, model=None, run=None, jobs=6, say=lamb
             usd, none = usd + d, none + len(gone)
             say(f"  [{i}/{n}] {k + 1}. {plan['chapters'][k]['title']}: {len(parts[k]) - 1} steps" + (f", {len(gone)} lines without an explanation" if gone else "") + f" ({time.time() - t0:.0f} s, ${usd:.2f})")
     steps = [s for part in parts for s in part]
-    steps.insert(0, dict(steps[0], kind="start", head="The whole run", text=plan["intro"], data=run or "not run", pic=[]))
+    steps, idle = route.follow(p, r, r.path, steps, notes)
+    steps.insert(0, dict(next(s for s in steps if s["kind"] == "chapter"), kind="start", head="The whole run", text=plan["intro"], data=run or "not run", pic=[]))
     t = {"title": plan["title"], "question": question, "intro": plan["intro"], "run": run or "", "chapters": [{q: c[q] for q in ("title", "goal")} for c in plan["chapters"]],
-         "hashes": {i: p.units[i].hash for i in {s["unit"] for s in steps}}, "steps": steps, "when": time.strftime("%Y-%m-%d %H:%M")}
+         "idle": idle, "hashes": {i: p.units[i].hash for i in {s["unit"] for s in steps}}, "steps": steps, "when": time.strftime("%Y-%m-%d %H:%M")}
     notes.add_tour(t)
     return t, usd

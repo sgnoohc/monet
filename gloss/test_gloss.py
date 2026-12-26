@@ -390,7 +390,7 @@ class Lesson(Screen):
             llm.ask_json = real
 
     def test_trace_has_every_statement_that_ran(self):
-        rec = lesson.record(self.p, self.p.reach(["pk.a:run"]), f"python3 -c '{self.CODE}'")
+        rec = lesson.record(self.p, ["pk.a:run"], f"python3 -c '{self.CODE}'")
         self.assertEqual(rec["exit"], "finished")
         r = lesson.Run(self.p, rec)
         self.assertEqual([(i.split(":")[1], [self.p.units[i].file.lines[e["line"] - 1].strip() for e in es]) for i, _, es in r.pieces()], [
@@ -418,7 +418,7 @@ class Lesson(Screen):
         for skip in (0, 1):
             t, usd = self.tour(skip)
             taught = {(s["unit"], s["line"]) for s in t["steps"] if s["kind"] == "line"}
-            r = lesson.Run(self.p, lesson.record(self.p, self.p.reach(["pk.a:run"]), f"python3 -c '{self.CODE}'"))
+            r = lesson.Run(self.p, lesson.record(self.p, ["pk.a:run"], f"python3 -c '{self.CODE}'"))
             self.assertEqual(taught, {(i, e["line"] - self.p.units[i].start) for i, _, es in r.pieces() for e in es})
             self.assertEqual(any(s["head"] == "Not explained" for s in t["steps"]), bool(skip))
         t, _ = self.tour(run=False)
@@ -440,6 +440,8 @@ class Lesson(Screen):
         self.press(r, " ")
         self.assertIn("a → b", show())
         self.press(r, " ")
+        self.assertIn("→ Into run", show())
+        self.press(r, " ")
         first = r.y
         self.assertIn("words", show())
         self.assertIn("└─┘", show())
@@ -456,6 +458,8 @@ class Lesson(Screen):
         self.assertIn("because", show())
         self.press(r, " ")
         self.assertEqual(r.step, here + 1)
+        self.assertIn("→ Into Tool.__init__", show())
+        self.assertIn("═▶", show())
         self.assertNotIn("because", show())
         self.press(r, "c\n")
         self.press(r, "f")
@@ -465,6 +469,28 @@ class Lesson(Screen):
         self.assertEqual(r.tour["steps"][r.step]["unit"], "pk.b:helper")
         self.press(r, "T")
         self.assertIsNone(r.lesson())
+
+    def test_the_way_between_steps(self):
+        """Every line of the path is a step's own, or in a stop that says so; passed lines have their reason."""
+        f = os.path.join(self.d, "src/pk/way.py")
+        with open(f, "w") as g:
+            g.write("def g(i):\n    if i > 5:\n        return 0\n    return i\n\n\ndef f(n):\n    s = 0\n    if n < 0:\n        s = 1\n        s = 2\n    for i in range(n):\n        s += g(i)\n    t = g(9)\n    return s\n\n\nf(4)\n")
+        self.p = Project(self.d)
+        real, llm.ask_json, self.prompts, self.skip = llm.ask_json, self.ask, [], 0
+        try:
+            t, _ = lesson.make_tour(self.p, self.n, "q", ["pk.way:f"], run=f"python3 {f}")
+        finally:
+            llm.ask_json = real
+        way = [(s["head"] if s["kind"] == "move" else self.p.units[s["unit"]].start + s["line"]) for s in t["steps"] if s["kind"] in ("move", "line")]
+        self.assertEqual(way, ["→ Into f", 8, 9, 12, 13, "→ Into g", 2, 4, "← Back in f", "↻ The loop goes round 3 more times", 14, "→ Into g", "↻ 1 line that you know runs again", 3, "← Back in f", 15])
+        at = {self.p.units[s["unit"]].start + s["line"]: s for s in t["steps"] if s["kind"] == "line"}
+        self.assertEqual(at[12]["passed"], [[3, 4, "`n < 0` was false"]])
+        back = next(s for s in t["steps"] if s["head"] == "← Back in f")
+        self.assertEqual([v[0] for v in back["values"]], ["g gave back", "s"])
+        self.assertEqual(t["idle"]["pk.way:f"], [3, 4])
+        for s in t["steps"]:
+            for l in s["pic"]:
+                self.assertLessEqual(len(l), 62)
 
     def test_every_step_in_every_size(self):
         t, _ = self.tour()

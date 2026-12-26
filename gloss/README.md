@@ -71,9 +71,22 @@ in a job, `srun ... gloss tour ...`). A line taken again in a loop shows its val
 On a tour the window has two parts. At the top is the code, dimmed except for the line that the step is about (`▶`). Under it is **one box, and it is all there is to read:** what the line does, and a
 diagram of what happens to the data. Space goes on. Everything else is kept back: `x` shows the recorded values (drawn from the recording, not by Claude), why the line is there, new words, a question
 with its answer, and where the chapter has got to; the lower edge of the box says what there is. `s` puts the box beside the code instead. The box stays while you move around in the code: Space
-goes back to the step, and `.` goes to the step of the line that you are on. Lines that the tour does not teach did not run.
+goes back to the step, and `.` goes to the step of the line that you are on.
 
-A tour asks Claude once per chapter. For bibim, one decay is about 530 statements in 48 chapters: 7 minutes, and 11 dollars at list price. If the code changes, the tour says so at the steps concerned; make it again with the same command.
+Between the lines that it explains, a tour follows the run literally. An arrow beside the code leads from the line before to this one, and the box has the arrow's colour:
+
+| | |
+|---|---|
+| `┌─ │ └▶` | the run goes on, down or back up; `◀ from line 529`: from a place that the window does not show; `═▶`: from another file |
+| `→ Into f` | a stop of its own when the run enters a function: who called it, and what it is given |
+| `← Back in f` | ... when it comes back: what the function gave back, and what the waiting line makes of it |
+| `↻` | lines that were explained before run again, such as the other rounds of a loop: which, how often and in what order |
+| `┊` | lines that the run passes, with the reason, such as ``passed: `a.threads` was false`` |
+| `•` `×` | explained already; never ran |
+
+These stops come from the recording alone. Every line that the run took is either explained or inside such a stop. Not in it: what runs while a file is imported, and code outside the project.
+
+A tour asks Claude once per chapter. For bibim, one decay is about 530 different statements (8,000 with the repeats) in 48 chapters: 7 minutes, and 11 dollars at list price. If the code changes, the tour says so at the steps concerned; make it again with the same command.
 
 ## What comes from where
 
@@ -86,4 +99,4 @@ A tour asks Claude once per chapter. For bibim, one decay is about 530 statement
 
 ## Files
 
-`glosslib/index.py` parser · `notes.py` storage · `llm.py` Claude · `lesson.py` tours · `record.py` runs a program and writes down its values · `pic.py` draws them · `ui.py` reader · `style.py` colours · `cli.py` commands · `test_gloss.py` tests: `python3 test_gloss.py`
+`glosslib/index.py` parser · `notes.py` storage · `llm.py` Claude · `lesson.py` tours · `record.py` runs a program and writes down its values · `pic.py` draws them · `route.py` the way of the run between the steps · `ui.py` reader · `style.py` colours · `cli.py` commands · `test_gloss.py` tests: `python3 test_gloss.py`
