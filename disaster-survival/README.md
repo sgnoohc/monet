@@ -3,10 +3,12 @@
 A first/third-person survival story game in the browser. The first chapter is **Hurricane Survival**.
 You start outside a house. Visit every room (halls and closets don't count) and a countdown of a minute and a half to the hurricane begins.
 Meanwhile the clouds darken and wind into a spiral, the wind picks up and it starts to rain; you hear it build, and lightning strikes in the last 30 seconds. In that time you find three lots each of water, food and clothes around the house, carry them to the open suitcases in the
-back corner of the great room, and pack them. A green trail then leads to the car (a Rivian R1S): load the suitcases, choose where to drive and leave before the
+back corner of the great room, and pack them. Whoever is still at the house when the time runs out dies there, and can try again from the start of the countdown. A green trail then leads to the car (a Rivian R1S): load the suitcases, choose where to drive and leave before the
 hurricane arrives. At the airport, a made-up one on the edge of the storm with some rain and wind, put the suitcases on the belt, stand still in the body
 scanner and pick them up again. Three flights are boarding: American, Delta and United. The signs show when each one leaves and when the hurricane gets there; only American
-leaves in time. Boarding another one ends in a failed departure, and you can try again from the gates. What comes after the flight is next.
+leaves in time. Boarding another one ends in a failed departure, and you can try again from the gates. The American flight lands at a second made-up airport, in North Carolina, with the hurricane moving up the coast behind it.
+All flights from there are cancelled, so walk out past the closed security, cross the street and rent a car: pick one at the desk, follow the green trail, load the suitcases and drive
+inland. What comes after that is next.
 
 Play: https://sgnoohc.github.io/monet/disaster-survival/
 
@@ -42,8 +44,11 @@ free photo scans, and the light is worked out ahead of time by following it as i
 | `src/leaving.js` | The way out: the car's spot, the green trail, places to drive to, and each step from loading to arriving (no three.js). **Add places here.** |
 | `src/car.js`, `src/trail.js` | The car, shaped and drawn in code, with a tailgate that opens; the green trail |
 | `src/airport.js` | The airport: rooms, gates, flights, signs, security, planes, all as data and code (no three.js). **Change gates and times here.** |
-| `src/boarding.js` | The steps there: belt, scanner, suitcases, boarding, and which flight gets away (no three.js) |
-| `src/terminal.js` | The airport on screen: what the signs show, the planes' paint, staff, scanner doors. Built while the screen is black |
+| `src/arrival.js` | The second airport: the same building with other colours, signs and more vending machines, plus the street and the rental car lot, its cars and trails (no three.js). **Add rental cars here.** |
+| `src/rental.js` | The steps there: desk, choosing a car, loading, driving away (no three.js) |
+| `src/longleaf.js` | What its signs show, and its people |
+| `src/boarding.js` | The steps at the first airport: belt, scanner, suitcases, boarding, and which flight gets away (no three.js) |
+| `src/terminal.js` | An airport on screen: what the signs show, the planes' paint, staff, vending machines, scanner and sliding doors. Built while the screen is black |
 | `src/reach.js` | What the player can take or open from where they stand (no three.js) |
 | `src/storm.js` | The hurricane: turns one number from 0 to 1 into light, clouds, wind and rain |
 | `src/lightning.js` | Lightning: when it strikes, the bolt, the flash (one soft glow for people who ask for less motion) |
@@ -60,10 +65,12 @@ the garage interior and most of the half bath don't appear in it, so those are e
     node test/packing.js           # everything to pack can be reached, with time to spare
     node test/leaving.js           # the trail can be walked, the car works, and there is time to leave
     node test/airport.js           # security cannot be bypassed, every gate can be reached, only the right flight gets away
+    node test/arrival.js           # the way from the plane to the rental cars is open, nobody can leave the lot on foot, renting works
     node test/walk.js              # every room is reachable, every door works from both sides, the house is sealed with the doors shut
     node tools/holes.mjs           # lists surfaces that are missing or inside out (sky seen through windows counts too)
     node tools/bake.mjs 576        # recompute the light, 2 to 3 minutes; use 64 for a quick look
     node tools/bake.mjs 400 airport # the same for the airport
+    node tools/bake.mjs 400 arrival # and for the second one
 
 Bake again after any change to shapes, colours in `kit.js`, or lamps. The car and the things in `packing.js` and `props.js` are lit live and need no bake. If the browser console says the baked
 light does not match the house, this step was missed.
@@ -77,6 +84,7 @@ light does not match the house, this step was missed.
 - `?cam=x,y,height,yaw,pitch,fov` fixes the camera for screenshots, e.g. `?cam=30,-30,5.5,12,3`.
 - `?open` opens every door.
 - `?airport` starts at the airport, `?airport=gates` after security.
+- `?arrival` starts at the second airport, `?arrival=cars` across from the rental cars.
 - `?storm=0.5` fixes the storm at that strength, from 0 (fine day) to 1 (hurricane). Above 0.67 there is lightning.
 
 `tools/textures.mjs` and `tools/sky.mjs` rebuild the textures and sky from the original scans, which are not in the repo.

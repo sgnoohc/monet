@@ -140,7 +140,12 @@ export class Props {
   constructor(scene, phys) {
     this.phys = phys; this.boxes = block(phys); this.rolling = []; this.items = new Map(); this.anim = []; this.level = '';
     for (const i of ITEMS) { const p = new Prop(scene); MODEL[i.id](p); p.build().put(i.at, i.turn); if (i.id === 'cans') p.blob.visible = false; this.items.set(i, p); }
-    this.cases = new Map(SUITCASES.map(s => [s.kind, suitcase(scene, s).put(s.at, s.turn)])); this.bags = LUGGAGE.map(l => { const p = new Prop(scene); MODEL[l.model](p); return p.build().put(l.at, l.turn); });
+    this.cases = new Map(SUITCASES.map(s => [s.kind, suitcase(scene, s).put(s.at, s.turn)])); for (const p of this.cases.values()) p.home = p.blob.position.clone(); this.bags = LUGGAGE.map(l => { const p = new Prop(scene); MODEL[l.model](p); return p.build().put(l.at, l.turn); });
+  }
+  // Everything back where it was, for another try.
+  reset() {
+    this.anim = []; this.rolling = []; this.boxes.forEach(b => { b.on = true; }); for (const [i, p] of this.items) { p.g.scale.setScalar(1); p.g.visible = true; p.dim = 0; p.glow.value = 0; p.blob.visible = i.id !== 'cans'; p.put(i.at, i.turn); }
+    for (const s of SUITCASES) { const p = this.cases.get(s.kind), c = p.home; p.g.add(p.blob); p.blob.position.copy(c); p.blob.rotation.set(0, 0, 0); p.blob.scale.setScalar(1); p.g.visible = p.blob.visible = true; p.dim = 0; p.glow.value = 0; p.lid.rotation.x = -1.82; p.pull.visible = false; p.pull.scale.x = 1; p.put(s.at, s.turn); }
   }
   get all() { return [...this.items.values(), ...this.cases.values(), ...this.bags]; }
   take(item, player) { const p = this.items.get(item), from = p.g.position.clone(); p.blob.visible = false; this.run(.24, t => { p.g.position.lerpVectors(from, player.pos.clone().setY(player.pos.y + 1.05), ease(t)); p.g.scale.setScalar(1 - .75 * t); if (t === 1) p.g.visible = false; }); }

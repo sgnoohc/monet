@@ -3,7 +3,7 @@
 import { THREE, A, U, SKYFN, lightAt } from './render.js';
 import { toWorld, toPlan } from './kit.js';
 import { Prop, rbox, tube, lathe, print } from './props.js';
-import { CAR, blockCar } from './leaving.js';
+import { CAR, blockCar, midOf } from './leaving.js';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), smooth = (a, b, v) => ease(clamp((v - a) / (b - a), 0, 1));
 const curve = P => v => { let i = 0; while (i < P.length - 2 && v > P[i + 1][0]) i++; const [a, b] = [P[i], P[i + 1]], h = b[0] - a[0], t = clamp((v - a[0]) / h, 0, 1), m = k => { const p = P[Math.max(0, k - 1)], q = P[Math.min(P.length - 1, k + 1)]; return (q[1] - p[1]) / (q[0] - p[0]) * h; }, t2 = t * t, t3 = t2 * t; return a[1] * (2 * t3 - 3 * t2 + 1) + m(i) * (t3 - 2 * t2 + t) + b[1] * (3 * t2 - 2 * t3) + m(i + 1) * (t3 - t2); };
@@ -86,19 +86,27 @@ function weld(g) { g.computeVertexNormals(); const P = g.attributes.position, N 
 
 // ---------- paint and glass ----------
 const HINGE = { up: [0, 1.775, 4.74 - HALF], low: [0, .69, 5.04 - HALF] };
-function look(tex, u, part, glass) { // part: 0 body, 1 upper gate, 2 lower gate, 3 loose painted bits
-  const m = new THREE.MeshStandardMaterial({ map: tex.colour, normalMap: tex.normal, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: A.outEnv }); m.defines = { ...m.defines, PART: part, ...(glass ? { PANE: 1 } : {}) };
+const LOT = 12 - .5; // feet: the underside of the roof over the rental cars
+function look(tex, u, part, glass, lot) { // part: 0 body, 1 upper gate, 2 lower gate, 3 loose painted bits
+  const m = new THREE.MeshStandardMaterial({ map: tex.colour, normalMap: tex.normal, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: A.outEnv }); m.defines = { ...m.defines, PART: part, ...(glass ? { PANE: 1 } : {}), ...(lot ? { LOT: 1 } : {}) };
   if (glass) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U, u, { tFinish: { value: tex.finish }, tRelief: { value: tex.relief } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest; varying vec3 vRest, vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRest = rest; vW = (modelMatrix * vec4(transformed, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vRest, vW; uniform sampler2D tFinish, tRelief; uniform vec3 six[6], sunCol, sunDir; uniform float glow, lights, envLevel, sunLevel, rain; ${SKYFN}
+      varying vec3 vRest, vW; uniform sampler2D tFinish, tRelief; uniform vec3 six[6], sunCol, sunDir; uniform vec4 tint; uniform float glow, lights, envLevel, sunLevel, rain; ${SKYFN}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // what the paint and windows mirror: sky, house front, driveway and grass
+      #ifdef LOT // at the airport: asphalt below, the lit roof above, sky beyond it
+      vec3 around(vec3 p, vec3 d){ vec3 c = d.y > -.02 ? skyAt(d) : vec3(0.); float t = 1e4;
+        if (d.y < 0.) { t = (p.y + .15) / -d.y; c = mix(vec3(.1) * six[4] * .318, skyAt(vec3(d.x, .03, d.z)), smoothstep(9., 45., t)); }
+        else { t = (${(LOT * .3048).toFixed(3)} - p.y) / max(d.y, .001); vec2 h = p.xz + d.xz * t, a = h - vec2(${toWorld(-18, 0)[0].toFixed(3)}, ${toWorld(0, -50)[2].toFixed(3)}), b = vec2(${toWorld(50, 0)[0].toFixed(3)}, ${toWorld(0, -86)[2].toFixed(3)}) - h; if (min(min(a.x, a.y), min(b.x, b.y)) > 0.) { c = vec3(.62) * six[5] * .318; vec2 q = vec2(mod(h.x - ${toWorld(2, 0)[0].toFixed(3)} + 1.829, 3.658) - 1.829, mod(h.y - ${toWorld(0, -57.5)[2].toFixed(3)} + 1.6, 3.2) - 1.6); c += vec3(2.4, 2.5, 2.5) * smoothstep(.22, .16, abs(q.x)) * smoothstep(.8, .72, abs(q.y)); } }
+        return c; }
+      #else
       vec3 around(vec3 p, vec3 d){ float t = 1e4; vec3 c = d.y > -.02 ? skyAt(d) : vec3(0.), sun = sunCol * sunLevel * .318;
         if (d.y < 0.) { t = (p.y + .1) / -d.y; vec2 h = p.xz + d.xz * t; float drive = smoothstep(.05, -.05, abs(h.x + 2.87) - 2.5) * step(h.y, 9.7), under = smoothstep(1.35, .85, abs(h.x - ${toWorld(CAR.x, 0)[0].toFixed(3)})) * smoothstep(3.1, 2.4, abs(h.y - ${(toWorld(0, CAR.nose)[2] + HALF).toFixed(3)})); c = mix(vec3(.045, .075, .018), vec3(.4, .39, .37), drive) * (six[4] * .318 + sun * sunDir.y) * (1. - .85 * under); c = mix(c, skyAt(vec3(d.x, .03, d.z)), smoothstep(12., 60., t)); }
         if (d.z < 0.) { float k = p.z / -d.z; vec3 h = p + d * k; float g = abs(h.x + 2.88), door = step(g, 2.44) * step(h.y, 2.13); if (k < t && h.y < 2.75 + max(0., 3.35 - g) * .47 && g < 3.35) c = vec3(.72) * six[3] * .318 * mix(.86 + .14 * step(.12, fract(h.y * 5.6)), 1., door) * mix(1., .5, step(2.2, h.y) * step(h.y, 2.3)); }
-        return c; }`)
+        return c; }
+      #endif`)
     .replace('#include <map_fragment>', `vec4 finish = texture2D(tFinish, vMapUv), relief = texture2D(tRelief, vMapUv); vec3 q = vRest + vec3(0., 0., ${HALF.toFixed(3)});
       #if PART < 3
         bool gate = abs(q.x) < .742 && q.y > .67 && q.z > 4.4 && q.y < 1.775, hi = q.y > 1.094;
@@ -116,6 +124,7 @@ function look(tex, u, part, glass) { // part: 0 body, 1 upper gate, 2 lower gate
         if (finish.b >= .25) discard;
       #endif
       #include <map_fragment>
+      if (tint.a > .5) diffuseColor.rgb = mix(diffuseColor.rgb, tint.rgb * min(1.2, dot(diffuseColor.rgb, vec3(1.)) / .287), smoothstep(.4, .6, finish.g)); // another colour of paint
       float inner = gl_FrontFacing ? 0. : 1.; if (inner > .5) { diffuseColor.rgb = vec3(.075); finish = vec4(.85, 0., finish.b, 1.); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = finish.r;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish.g * .55;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -132,7 +141,7 @@ function look(tex, u, part, glass) { // part: 0 body, 1 upper gate, 2 lower gate
       #endif
       outgoingLight += glow * (.006 + .08 * pow(1. - facing, 2.)) * dot(six[0] + six[1] + six[2] + six[3] + six[4], vec3(.06)) * vec3(.35, 1., .45);
       #include <opaque_fragment>`); };
-  m.customProgramCacheKey = () => `car${part}${glass ? 'g' : ''}`; return m;
+  m.customProgramCacheKey = () => `car${part}${glass ? 'g' : ''}${lot ? 'l' : ''}`; return m;
 }
 
 // ---------- wheels, trim and inside ----------
@@ -159,12 +168,13 @@ function flare(ax, sgn) { // plastic lip around a wheel opening
 }
 const plate = () => print('plate', 512, 256, (g, w, h) => { g.fillStyle = '#eef0ec'; g.fillRect(0, 0, w, h); const q = g.createLinearGradient(0, h, 0, h * .4); q.addColorStop(0, '#f0a04a'); q.addColorStop(1, '#eef0ec'); g.fillStyle = q; g.fillRect(0, h * .4, w, h * .6); g.strokeStyle = '#20303a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#17324a'; g.font = '700 34px system-ui, Arial, sans-serif'; g.fillText('SURVIVAL', w / 2, 36); g.font = '700 128px "Arial Narrow", system-ui, sans-serif'; g.fillText('ESC 4PE', w / 2, 146, 450); });
 
+let ART; // every car shares one drawing
 export class Car {
-  constructor(scene, phys, low) {
-    const [x, , z] = toWorld(CAR.x, CAR.nose), a = phys.floorAt(x, z + AXLE[0]), b = phys.floorAt(x, z + AXLE[1]), tex = artwork(low), body = shell(), g = this.g = new THREE.Group(), at = s => s - HALF; blockCar(phys); scene.add(g);
+  constructor(scene, phys, low, spot = CAR) {
+    const turned = spot.turn ? -1 : 1, [x, mid] = midOf(spot), z = mid - HALF, a = phys.floorAt(x, z + AXLE[0]), b = phys.floorAt(x, z + AXLE[1]), tex = ART ||= artwork(low), body = shell(), g = this.g = new THREE.Group(), at = s => s - HALF; blockCar(phys, spot); scene.add(g);
     this.six = { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }; this.glow = { value: 0 }; this.lights = { value: .05 }; this.open = 0; this.level = '';
-    const u = { six: this.six, glow: this.glow, lights: this.lights, sunCol: { value: new THREE.Color().setRGB(...A.sun.light) }, sunDir: { value: new THREE.Vector3(...A.sun.sun) } }, tail = body.clone(), ix = []; { const I = body.index.array, P = body.attributes.position; for (let i = 0; i < I.length; i += 3) if ([0, 1, 2].every(k => P.getZ(I[i + k]) > at(4.4) && P.getY(I[i + k]) > .5)) ix.push(I[i], I[i + 1], I[i + 2]); tail.setIndex(ix); }
-    const put = (geo, part, group) => [false, true].forEach(glass => { if (part === 3 && glass) return; const m = new THREE.Mesh(geo, look(tex, u, part, glass)); m.castShadow = !glass; m.receiveShadow = !glass; m.renderOrder = glass ? 3 : 0; group.add(m); });
+    const u = { tint: { value: new THREE.Vector4(...(spot.tint || [0, 0, 0]), spot.tint ? 1 : 0) }, six: this.six, glow: this.glow, lights: this.lights, sunCol: { value: new THREE.Color().setRGB(...A.sun.light) }, sunDir: { value: new THREE.Vector3(...A.sun.sun) } }, tail = body.clone(), ix = []; { const I = body.index.array, P = body.attributes.position; for (let i = 0; i < I.length; i += 3) if ([0, 1, 2].every(k => P.getZ(I[i + k]) > at(4.4) && P.getY(I[i + k]) > .5)) ix.push(I[i], I[i + 1], I[i + 2]); tail.setIndex(ix); }
+    const put = (geo, part, group) => [false, true].forEach(glass => { if (part === 3 && glass) return; const m = new THREE.Mesh(geo, look(tex, u, part, glass, !!spot.tint)); m.castShadow = !glass; m.receiveShadow = !glass; m.renderOrder = glass ? 3 : 0; group.add(m); });
     put(body, 0, g); this.gates = {}; for (const [n, part] of [['up', 1], ['low', 2]]) { const h = HINGE[n], q = this.gates[n] = new THREE.Group(); q.position.set(...h); g.add(q); put(tail.clone().translate(-h[0], -h[1], -h[2]), part, q); }
     const paintBit = geo => { indexed(geo); const T = geo.attributes.uv; for (let i = 0; i < T.count; i++) T.setXY(i, ...uvPaint); geo.setAttribute('rest', geo.attributes.position.clone()); put(geo, 3, g); };
     // outside parts and the cabin use the same light as the other loose things; the cabin gets less of it
@@ -179,9 +189,10 @@ export class Car {
     c.add(rug, rbox(1.36, .04, 1.2, .01), [0, .7, at(4.36)]); c.add(rug, rbox(1.7, .04, 2.4, .01), [0, .42, at(2.5)]); for (const sgn of [1, -1]) c.add(soft, rbox(.2, .5, .9, .05), [sgn * .8, .72, at(4.2)]); c.add(rug, rbox(1.4, .5, .05, .02), [0, .72, at(3.72)], [.1, 0, 0]);
     // where the ground blocks the light
     const S = document.createElement('canvas'); S.width = 128; S.height = 256; { const q = S.getContext('2d'), d = q.createImageData(128, 256), f = (v, e) => ease(clamp((1 - Math.abs(v)) / e, 0, 1)); for (let i = 0; i < 128; i++) for (let j = 0; j < 256; j++) d.data[(j * 128 + i) * 4 + 3] = 255 * f(i / 63.5 - 1, .42) * f(j / 127.5 - 1, .2); q.putImageData(d, 0, 0); } const shade = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 5.7).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(S), color: 0, transparent: true, opacity: .86, depthWrite: false })); shade.position.y = .008; shade.renderOrder = 1; g.add(shade);
-    for (const p of [o, c]) { p.build(); p.blob.visible = false; } g.position.set(x, 0, z + HALF); const pitch = Math.atan2(a - b, AXLE[1] - AXLE[0]); g.rotation.x = pitch; g.position.y = (a + b) / 2 - ((AXLE[0] + AXLE[1]) / 2 - HALF) * -Math.sin(pitch) * -1; g.updateMatrixWorld(true); this.light();
+    for (const p of [o, c]) { p.build(); p.blob.visible = false; } g.position.set(x, 0, z + HALF); const pitch = Math.atan2(a - b, AXLE[1] - AXLE[0]); g.rotation.x = pitch; g.position.y = (a + b) / 2 - ((AXLE[0] + AXLE[1]) / 2 - HALF) * -Math.sin(pitch) * -1; g.rotation.y = turned < 0 ? PI : 0; g.updateMatrixWorld(true); this.light();
   }
   light() { const p = this.g.position, [x, y] = toPlan(p.x, p.z), [d, l] = lightAt(x, y, 3.6), D = U.dayLevel.value, L = U.lampLevel.value; for (let i = 0; i < 6; i++) { const v = this.six.value[i]; v.set(d[i * 3] * D + l[i * 3] * L, d[i * 3 + 1] * D + l[i * 3 + 1] * L, d[i * 3 + 2] * D + l[i * 3 + 2] * L); this.outer.six.value[i].copy(v); this.cabin.six.value[i].copy(v).multiplyScalar(i === 5 ? .16 : .42); } for (const m of this.cabin.mats.values()) m.envMapIntensity = 0; }
+  mirrors(env) { for (const m of this.outer.mats.values()) m.envMap = env; } // what its metal parts reflect
   // t: 0 shut to 1 open. The glass half swings up, the lower half folds down flat.
   gate(t) { this.open = t; const e = ease(t); this.gates.up.rotation.x = -1.42 * e; this.gates.low.rotation.x = 1.5 * e; }
   update(dt, aimed, lit) { const k = U.dayLevel.value + '|' + U.lampLevel.value; if (k !== this.level) { this.level = k; this.light(); } this.glow.value += ((aimed ? 1 : 0) - this.glow.value) * Math.min(1, dt * 10); this.lights.value += ((lit ? 1.2 : .05) - this.lights.value) * Math.min(1, dt * 6); }

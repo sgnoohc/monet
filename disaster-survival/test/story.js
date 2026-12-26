@@ -11,4 +11,7 @@ for (let i = 0; i < 5 * WARNING; i++) s.update(.1, 'Hall'); check('the storm is 
 { const q = new Story(); let none = true, first = 0; none = q.lightning === 0; q.phase = 'warning'; while (q.phase === 'warning') { q.update(.1, 'Hall'); if (q.lightning && !first) first = q.left; if (q.left > LIGHTNING + .01 && q.lightning) none = false; } check('lightning only in the last 30 seconds, and it stays', none && Math.abs(first - 30) < .11 && q.lightning === 1); q.phase = 'there'; check('none at the airport, just some rain and wind', q.lightning === 0 && q.storm > .3 && q.storm < .6); }
 for (let i = 0; i < 5 * WARNING - 9; i++) s.update(.1, 'Hall'); check('one second left after 89', s.phase === 'warning' && s.clock === '0:01');
 for (let i = 0; i < 12; i++) s.update(.1, 'Hall'); check('the hurricane arrives after 90', s.phase === 'hurricane' && s.clock === '0:00' && s.storm === 1);
-s.update(5, ROOMS[0]); check('and stays', s.phase === 'hurricane'); process.exit(bad ? 1 : 0);
+check('not dead at once', !s.caught && s.black === 0); s.update(5, ROOMS[0]); check('and it reaches whoever is still at the house', s.phase === 'hurricane' && s.caught && s.black === 1);
+s.again(); check('trying again gives the full time back', s.phase === 'warning' && s.clock === '1:30' && s.storm === 0 && !s.caught && s.black === 0 && s.unseen.length === 0);
+s.update(9, 'Hall'); s.leave(); s.update(200, 'Hall'); check('whoever drives off in time is safe', !s.caught && s.phase === 'away'); s.again(); check('and cannot start over', s.phase === 'away'); const fair = s.arrive() ?? s.storm; s.land(); check('the storm is worse where the flight lands', s.phase === 'landed' && s.storm > fair && s.storm < 1 && s.lightning === 0 && !s.caught);
+process.exit(bad ? 1 : 0);

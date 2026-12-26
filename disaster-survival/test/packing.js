@@ -38,4 +38,5 @@ check('a perfect run leaves at least a third of the minute spare', worst[2] < WA
 const g = new Packing(); check('packing with empty hands does nothing', g.pack().length === 0 && g.count('packed') === 0); g.take(ITEMS[0]); g.take(ITEMS[0]); check('taking counts once', g.count('held') === 1 && g.count('held', ITEMS[0].kind) === 1);
 g.pack(); check('packed things cannot be taken again', (g.take(ITEMS[0]), g.count('held') === 0 && g.count('packed') === 1 && !g.done)); ITEMS.forEach(i => g.take(i)); g.pack(); check('all nine packed is done', g.done);
 check('nothing can be taken through a wall', new Packing().target(phys, pos(22, 33.2), Math.PI / 2)?.take?.id !== 'jug');
+g.reset(); check('starting over puts everything back', g.count('packed') === 0 && g.count('held') === 0 && !g.done);
 process.exit(bad ? 1 : 0);

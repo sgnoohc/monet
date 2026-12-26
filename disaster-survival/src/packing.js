@@ -33,7 +33,8 @@ export function block(phys) {
 const REACH = 1.5, PACK = 1.9; // metres
 
 export class Packing {
-  constructor() { this.state = new Map(ITEMS.map(i => [i, 'out'])); } // out, held, packed
+  constructor() { this.reset(); }
+  reset() { this.state = new Map(ITEMS.map(i => [i, 'out'])); } // out, held, packed
   count(state, kind) { let n = 0; for (const [i, s] of this.state) if (s === state && (!kind || i.kind === kind)) n++; return n; }
   get done() { return this.count('packed') === ITEMS.length; }
   // What the use button would do right now: take the nearest thing, or pack everything being carried.

@@ -55,5 +55,6 @@ export class Sound {
   take() { this.hit({ f: 1900, q: .6, len: .14, g: .16, soft: .03 }); this.hit({ f: 520, len: .06, g: .12, tone: 130, wait: .03 }); }
   pack(n, closed) { for (let i = 0; i < n; i++) this.hit({ f: R(380, 620), q: .8, len: .09, g: .22, tone: R(85, 120), wait: .36 + i * .07 }); const w = n * .07 + .45 + .66; for (let i = 0; i < closed; i++) { this.hit({ f: 700, len: .09, g: .32, tone: 90, wait: w + i * .02 }); this.hit({ f: 2900, q: 4, len: .02, g: .24, wait: w + .1 + i * .06 }); } }
   load() { this.hit({ f: 1700, q: 2, len: .04, g: .25 }); for (let i = 0; i < 3; i++) this.hit({ f: 420, len: .12, g: .34, tone: 72, wait: 1 + i * .38 }); this.hit({ f: 480, q: .6, len: .16, g: .55, tone: 58, wait: 2.78 }); this.hit({ f: 1900, q: 3, len: .03, g: .2, wait: 2.82 }); }
+  slide() { this.hit({ f: 900, q: .5, len: .55, g: .16, soft: .12 }); this.hit({ f: 420, q: .8, len: .08, g: .2, tone: 70, wait: .66 }); this.count.slide = (this.count.slide || 0) + 1; }
   belt() { for (let i = 0; i < 3; i++) this.hit({ f: 450, len: .12, g: .3, tone: 80, wait: .48 + i * .62 }); }
 }

@@ -11,7 +11,7 @@ export const HOUSE = { id: 'house', zoneAt: P.zoneAt, roomAt: P.roomAt, rooms: P
   boxes: { Pantry: [36.1, P.W, 34.3, 39.3], Hall: [P.GX, 26.5, P.ENTRY, 41], 'Primary closet': [10.9, 17.75, 34.8, 45.4] },
   spots: { 'Great room': [27, 47], Hall: [23.8, 22], 'Primary bath': [5.2, 41.8], Bathroom: [33.5, 20.6], Pantry: [37.7, 36.2], 'Primary closet': [14.3, 42.5], 'Bedroom 2': [33.5, 11.5], 'Bedroom 3': [33.5, 28.5], Laundry: [18, 30.5], Garage: [10.5, 10] } };
 export let site = HOUSE;
-export function enter(s) { site = s; U.tDay.value = s.light.day; U.tLamp.value = s.light.lamp; U.lampLevel.value = s.lamps; const [x, z, a, b] = s.far; U.farAt.value.set(x, z, a, b); U.home.value = s === HOUSE ? 1 : 0; }
+export function enter(s) { site = s; U.tDay.value = s.light.day; U.tLamp.value = s.light.lamp; U.lampLevel.value = s.lamps; const [x, z, a, b] = s.far; U.farAt.value.set(x, z, a, b); U.home.value = s === HOUSE ? 1 : 0; const c = s.cover || [0, 0, 0, 0], p = toWorld(c[0], c[1]), q = toWorld(c[2], c[3]); U.cover.value.set(p[0], p[2], q[0], q[2]); }
 
 const url = f => new URL('../assets/' + f, import.meta.url).href;
 export const A = { tex: {} }; // everything that is loaded
@@ -47,14 +47,15 @@ export function lightAt(x, y, h) {
 // ---------- materials ----------
 export const U = { tDay: { value: null }, tLamp: { value: null }, tSky: { value: null }, dayLevel: { value: 1 }, lampLevel: { value: .04 }, sunLevel: { value: 1 }, time: { value: 0 }, wind: { value: .35 },
   // set by storm.js: how far the storm is, cloud spiral, wind strength and its own clock, rain, wet ground, mist, room reflections
-  tCloud: { value: null }, storm: { value: 0 }, twist: { value: 0 }, spin: { value: 0 }, gale: { value: 0 }, blow: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, haze: { value: 0 }, hazeCol: { value: new THREE.Color(0, 0, 0) }, envLevel: { value: 1 }, bolt: { value: new THREE.Vector4(0, 1, 0, 0) }, // lightning: its direction and how bright it is right now
-  farAt: { value: new THREE.Vector4(0, 0, 17, 60) }, home: { value: 1 } }; // where the ground fades into the sky photo; 1 at the house
+  tCloud: { value: null }, storm: { value: 0 }, twist: { value: 0 }, spin: { value: 0 }, gale: { value: 0 }, blow: { value: 0 }, rain: { value: 0 }, wet: { value: 0 }, wetness: { value: 0 }, haze: { value: 0 }, hazeCol: { value: new THREE.Color(0, 0, 0) }, envLevel: { value: 1 }, bolt: { value: new THREE.Vector4(0, 1, 0, 0) }, // lightning: its direction and how bright it is right now
+  farAt: { value: new THREE.Vector4(0, 0, 17, 60) }, home: { value: 1 }, cover: { value: new THREE.Vector4() } }; // where the ground fades into the sky photo; 1 at the house; ground that a roof keeps dry
 const LOOK = {
   paint: { n: 'plaster', ns: .22, r: .82 }, ceiling: { n: 'plaster', ns: .5, r: .95 }, trim: { r: .42 }, extrim: { r: .6 }, siding: { n: 'plaster', ns: .12, r: .72 }, shingle: { c: 'shingle', n: 'shingle', ns: 1, r: .94 }, plank: { c: 'plank', n: 'plank', ns: .9, rm: 'plank', r: 1 },
   tile: { c: 'marble', n: 'marble', ns: .5, r: .22 }, marble: { c: 'marble', n: 'marble', ns: .5, r: .16 }, hex: { c: 'hex', n: 'hex', ns: .6, r: .2 }, mosaic: { c: 'mosaic', n: 'mosaic', ns: .8, r: .25 }, stone: { c: 'rock', n: 'rock', ns: 1.1, r: .85, tint: [.21, .205, .21] }, concrete: { c: 'concrete', n: 'concrete', ns: .7, r: .9, wet: 1 }, garagefloor: { c: 'concrete', n: 'concrete', ns: .5, r: .62, tint: [.72, .72, .73] }, asphalt: { c: 'asphalt', n: 'asphalt', ns: 1, r: .92, far: 1, wet: 1 },
   grass: { c: 'grass', n: 'grass', ns: .8, r: .95, far: 1 }, mulch: { c: 'mulch', n: 'mulch', ns: 1.2, r: .95 }, fence: { c: 'fence', n: 'fence', ns: .8, r: .85 }, cabinet: { r: .36 }, quartz: { r: .14 }, porcelain: { r: .08 }, steel: { r: .3, m: 1, col: [.42, .42, .43] }, chrome: { r: .1, m: 1, col: [.75, .75, .76] }, metal: { r: .5, m: .3 }, black: { r: .38 }, blackgloss: { r: .06 }, bronze: { r: .35, m: .6, col: [.05, .04, .035] }, walnut: { r: .5 }, frontdoor: { r: .32 }, garagedoor: { n: 'plaster', ns: .15, r: .5 }, vinyl: { r: .35 }, mirror: { r: .02, m: 1, col: [.88, .9, .9] }, wire: { r: .4 }, grille: { r: .5 },
   lampglass: { r: .4, e: 1 }, filament: { r: .5, e: 1 }, darkglass: { r: .04 }, glass: { glass: 1, r: .02 }, clearglass: { glass: 2, r: .03 }, tintglass: { glass: 3, r: .02 }, screen: { screen: 1, r: .9 },
   terrazzo: { c: 'terrazzo', n: 'terrazzo', ns: .25, r: .17 }, carpet: { c: 'carpet', n: 'carpet', ns: 1, r: .97, }, ceiltile: { c: 'ceiltile', n: 'ceiltile', ns: .8, r: .95 }, oak: { c: 'plank', n: 'plank', ns: .5, r: .5, tint: [.86, .5, .27] }, seat: { n: 'leather', ns: .5, r: .42 }, panel: { n: 'plaster', ns: .06, r: .42 }, mullion: { r: .4, m: .4 }, apron: { c: 'concrete', n: 'concrete', ns: .7, r: .9, tint: [.62, .63, .62], wet: 1 },
+  pine: { c: 'plank', n: 'plank', ns: .5, r: .5, tint: [1.06, .85, .6] }, moss: { c: 'carpet', n: 'carpet', ns: 1, r: .97, tint: [1.15, 1.6, .66] }, brand: { r: .4 },
   yellowline: { r: .8 }, whiteline: { r: .8 }, redline: { r: .8 }, rubber: { r: .75 }, laminate: { r: .32 }, navy: { r: .4 }, tray: { r: .5 }, lightpanel: { r: .4, e: 1 }, orange: { r: .5 }, jet: { r: .24 }, american: { c: 'american', r: .26, m: .15 }, delta: { c: 'delta', r: .22 }, united: { c: 'united', r: .22 },
 };
 const VERT = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uvl; centroid varying vec2 vL; varying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvL = uvl; vW = (modelMatrix * vec4(transformed, 1.)).xyz;'); };
@@ -84,7 +85,7 @@ export function patch(m, o = {}) { // baked light instead of ambient, room-shape
   m.userData.u = { boxA: { value: new THREE.Vector3() }, boxB: { value: new THREE.Vector3() }, boxC: { value: new THREE.Vector3() }, boxOn: { value: 0 } };
   m.defines = { ...m.defines }; if (o.far) m.defines.FARGROUND = 1; if (o.glass) m.defines.GLASS = o.glass; if (o.e) m.defines.LAMPGLOW = 1; if (o.wet) m.defines.WET = 1;
   m.onBeforeCompile = s => { Object.assign(s.uniforms, m.userData.u, U); VERT(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    centroid varying vec2 vL; varying vec3 vW; uniform sampler2D tDay, tLamp; uniform float lampLevel, rain, wet, haze, envLevel, home; uniform vec4 farAt; uniform vec3 boxA, boxB, boxC; uniform float boxOn; ${SKYFN}
+    centroid varying vec2 vL; varying vec3 vW; uniform sampler2D tDay, tLamp; uniform float lampLevel, rain, wetness, haze, envLevel, home; uniform vec4 farAt, cover; uniform vec3 boxA, boxB, boxC; uniform float boxOn; ${SKYFN}
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
     .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );', `if (boxOn > .5) { vec3 q = max((boxB - vW) / reflectVec, (boxA - vW) / reflectVec); reflectVec = vW + reflectVec * min(min(q.x, q.y), q.z) - boxC; }
       vec4 envMapColor = textureCubeUV( envMap, reflectVec, roughness );`))
@@ -94,7 +95,7 @@ export function patch(m, o = {}) { // baked light instead of ambient, room-shape
       #endif`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       #ifdef WET // rain darkens paving and leaves puddles that mirror the sky
-        float soak = boxOn > .5 ? 0. : wet * smoothstep(.6, .9, dot(normalize(vNormal), (viewMatrix * vec4(0., 1., 0., 0.)).xyz)), pool = smoothstep(.5, .68, texture2D(tCloud, vW.xz * .13).r); diffuseColor.rgb *= mix(1., .6, boxOn > .5 ? 0. : wet); roughnessFactor = mix(roughnessFactor, mix(.36, .05, pool), soak);
+        vec4 under = vec4(vW.xz - cover.xy, cover.zw - vW.xz); float dry = smoothstep(.1, 1.6, min(min(under.x, under.y), min(under.z, under.w))), wet = wetness * (1. - .92 * dry), soak = boxOn > .5 ? 0. : wet * smoothstep(.6, .9, dot(normalize(vNormal), (viewMatrix * vec4(0., 1., 0., 0.)).xyz)), pool = smoothstep(.5, .68, texture2D(tCloud, vW.xz * .13).r); diffuseColor.rgb *= mix(1., .6, boxOn > .5 ? 0. : wet); roughnessFactor = mix(roughnessFactor, mix(.36, .05, pool), soak);
       #endif`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #ifdef WET
@@ -144,7 +145,7 @@ function make(name) {
   if (l.e) { m.defines = { LAMPE: name === 'filament' ? 'vec3(170., 100., 48.)' : name === 'lightpanel' ? 'vec3(26., 27., 27.)' : 'vec3(38., 28., 18.)' }; } return patch(m, l);
 }
 
-export const zones = new Map(), NOCAST = new Set(['glass', 'clearglass', 'tintglass', 'lampglass', 'filament', 'screen', 'grass', 'asphalt', 'mulch', 'garagefloor', 'lightpanel', 'apron', 'terrazzo', 'carpet', 'yellowline', 'whiteline', 'redline']);
+export const zones = new Map(), NOCAST = new Set(['glass', 'clearglass', 'tintglass', 'lampglass', 'filament', 'screen', 'grass', 'asphalt', 'mulch', 'garagefloor', 'lightpanel', 'apron', 'terrazzo', 'carpet', 'moss', 'yellowline', 'whiteline', 'redline']);
 const cache = new Map();
 function material(name, zone) { const id = name + '|' + zone; let m = cache.get(id); if (!m) { m = make(name); m.userData.zone = zone; cache.set(id, m); if (!zones.has(zone)) zones.set(zone, []); zones.get(zone).push(m); } return m; }
 
