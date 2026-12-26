@@ -199,7 +199,7 @@ def card(d, i, w):
     out.append([])
     for c in i["checks"]:
         s, sign = ("ok", "✓") if c["ok"] else ("watch", "!") if c["kind"] == "fluka" else ("fix", "✗")
-        a, b = {"redo": ("bibim", "redone"), "data": ("model", "dataset"), "fluka": ("distance", "expected")}[c["kind"]]
+        a, b = {"redo": ("the run", "redone"), "data": ("model", "dataset"), "fluka": ("distance", "expected")}[c["kind"]]
         how = (f"{c['n']:,} numbers, " if c["n"] > 1 else "") + ("exactly the same" if c["diff"] == 0 else f"largest difference {c['diff']:.1e}, allowed {c['limit']:.0e}") if c["kind"] != "fluka" else "" if c["ok"] else "calculated right, but here the network itself is further from FLUKA than chance explains"
         out += [[(s, f"{sign} {SAY[c['kind']]:<9}" if r == 0 else " " * 11), ("dim", t)] for r, t in enumerate(fit(how, w - 12))]
         for k, t in ((a, c["run"]), (b, c["redo"])):
