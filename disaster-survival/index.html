@@ -18,11 +18,11 @@
   #storm { left: 50%; top: 14px; transform: translateX(-50%); text-align: center; background: #10191fcc; padding: 6px 20px 8px; border-radius: 6px; white-space: nowrap; } #storm[hidden] { display: none; }
   #storm b { display: block; font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; } #storm b:empty { display: none; } #storm.soon { background: #a3231bdd; }
   @media (max-width: 620px) { #storm { top: 48px; } }
-  #choose { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(390px, 88vw); background: #10191fe6; padding: 18px 20px 14px; border-radius: 8px; pointer-events: auto; } #choose[hidden] { display: none; } #choose b { display: block; font-size: 19px; margin-bottom: 12px; }
+  #choose { z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(390px, 88vw); background: #10191fe6; padding: 18px 20px 14px; border-radius: 8px; pointer-events: auto; } #choose[hidden] { display: none; } #choose b { display: block; font-size: 19px; margin-bottom: 12px; }
   #choose button { display: block; width: 100%; margin: 0 0 8px; padding: 11px 16px; text-align: left; font-size: 18px; background: #ffffff14; color: #fff; touch-action: none; } #choose .on { background: #f2b632; color: #1b1405; } #choose p { margin: 10px 0 0; font-size: 14px; color: #c9d4da; }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; display: grid; place-items: center; font-size: 22px; color: #dbe5ea; }
   #end { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px; text-align: center; background: #05080a; } #end[hidden] { display: none; } #end svg { display: none; width: min(46vh, 60vw); height: auto; margin-bottom: 10px; }
-  #end h2 { margin: 0; font-size: clamp(40px, 9vh, 84px); line-height: 1.05; letter-spacing: -.02em; } #end p { margin: 0; max-width: 34em; } #reason { font-size: clamp(18px, 3vh, 26px); font-weight: 600; } #retry { margin-top: 18px; padding: 11px 26px; font-size: 18px; background: #f2b632; color: #1b1405; }
+  #end.won { justify-content: flex-start; padding-top: 9vh; background: linear-gradient(180deg, #0a1a26e6 0%, #0a1a2699 34%, transparent 62%); } #end h2 { margin: 0; font-size: clamp(40px, 9vh, 84px); line-height: 1.05; letter-spacing: -.02em; } #end p { margin: 0; max-width: 34em; } #reason { font-size: clamp(18px, 3vh, 26px); font-weight: 600; } #retry { margin-top: 18px; padding: 11px 26px; font-size: 18px; background: #f2b632; color: #1b1405; }
   #end.lost { background: radial-gradient(circle at 50% 42%, #cf1a12 0%, #b1120c 45%, #7d0905 100%); } #end.lost svg { display: block; } #end.lost h2, #end.lost p { color: #1d0202; } #end.lost #retry { background: #1d0202; color: #f6c9c5; } .playing #end { cursor: default; }
   #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); background: #10191fcc; padding: 6px 14px; border-radius: 6px; white-space: nowrap; }
   #prompt:empty { display: none; }
@@ -60,9 +60,9 @@
 </div>
 <main id="menu"><div>
   <h1>Hurricane Survival</h1>
-  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases, follow the green trail to the car and drive to the airport before the hurricane arrives. There, go through security, catch the right flight, and rent a car where you land.</p>
+  <p>The storm isn't here yet. Visit every room to get to know the house, and remember where you see water, food and clothes. After the last room you have a minute and a half to pack them into the three suitcases, follow the green trail to the car and drive to the airport before the hurricane arrives. There, go through security, catch the right flight, and rent a car where you land. Then find your way to one more airport, and fly home.</p>
   <dl>
-    <dt>Move</dt><dd>W A S D</dd><dd>Left stick</dd>
+    <dt>Move or drive</dt><dd>W A S D</dd><dd>Left stick</dd>
     <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>
     <dt>Run</dt><dd>Shift</dd><dd>R2 or L3</dd>
     <dt>Doors</dt><dd>E</dd><dd>X</dd>

@@ -9,7 +9,8 @@ export class Boarding {
   // off: not at the airport. bags: suitcases go on the belt. body: walk into the scanner. scan: stand still in it. collect: pick the
   // suitcases up. gates: pick a flight. board: the screen goes dark. gone: the right flight got away and lands somewhere else. lost: the wrong one could not.
   constructor() { this.stage = 'off'; this.hold = false; this.t = 0; // hold: stay dark until the next airport is ready
-    this.ride = 0; this.gate = null; this.tries = 0; }
+    this.ride = 0; this.gate = null; this.tries = 0; this.gates = GATES; }
+  start(gates = GATES) { this.gates = gates; this.gate = null; this.ride = 0; this.hold = false; this.go('bags'); } // at an airport: from its security checkpoint on
   go(stage) { this.stage = stage; this.t = 0; }
   get way() { return { in: ['body', 'scan'].includes(this.stage), out: ['collect', 'gates', 'board', 'gone', 'lost'].includes(this.stage) }; } // which scanner doors are open
   get bagsOut() { return this.ride >= RIDE; }
@@ -17,7 +18,7 @@ export class Boarding {
     const near = (q, r) => { const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; return l < r && (l < .5 || (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / l > .25); };
     if (this.stage === 'bags') return near(BELT_IN, REACH) ? { belt: true } : null;
     if (this.stage === 'collect') return this.bagsOut && p.z < SCANNER.z && near(BELT_OUT, REACH) ? { collect: true } : null;
-    if (this.stage === 'gates') { const g = GATES.find(g => near(at(...g.door), 2.6)); return g ? { board: g } : null; }
+    if (this.stage === 'gates') { const g = this.gates.find(g => g.status !== 'Cancelled' && near(at(...g.door), 2.6)); return g ? { board: g } : null; }
     return null;
   }
   board(g) { if (this.stage !== 'gates') return; this.gate = g; this.go('board'); }

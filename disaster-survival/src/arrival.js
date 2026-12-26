@@ -37,7 +37,10 @@ export const VENDING = [
   { x: 5.4, y: 33.6, turn: 180, col: 'navy', sells: 'drinks' }, { x: 9, y: 33.6, turn: 180, col: 'orange', sells: 'snacks' }, { x: 49.6, y: 33.6, turn: 180, col: 'brand', sells: 'juice' },
 ];
 
-function outside(k) {
+export function cone(k, x, y, h) { k.box('rubber', x - .6, x + .6, y - .6, y + .6, h, h + .12); k.lathe('orange', [x, y, h + .1], [[.46, 0], [.31, .7]]); k.lathe('whiteline', [x, y, h + .1], [[.31, .7], [.2, 1.3]]); k.lathe('orange', [x, y, h + .1], [[.2, 1.3], [.08, 2.1], [0, 2.12]]); }
+export function striped(k, a, b, h, t = .12) { const L = b - a, n = Math.round(L / 1.2); for (let i = 0; i < n; i++) k.box(i % 2 ? 'whiteline' : 'orange', a + L * i / n, a + L * (i + 1) / n, -t, t, h - .33, h + .33, { den: 2 }); }
+export function barricade(k, x, y, turn, h) { k.push(x, y, turn, h); striped(k, -4, 4, 3.4); striped(k, -4, 4, 2.1); for (const u of [-3.4, 3.4]) { k.rbox('mullion', u - .1, u + .1, -.1, .1, 0, 5, .02); k.rbox('mullion', u - .1, u + .1, -1.4, 1.4, 0, .2, .02); } k.pop(); }
+export function outside(k) {
   const R = ROAD, { x0, x1, y0, y1 } = LOT; k.phys.ground = (R - .45) * FT; k.floor(x0, x1, y0, -40, R); k.floor(x0, x1, -9, 1, R);
   // a step at the front doors, posts along the curb, and a crosswalk
   k.box('concrete', 13, 27, -4, -.36, R, 0, { skip: 'd y+', den: 1 }); k.floor(13, 27, -4, .5, 0); for (let x = -8; x <= 48; x += 8) k.solid(x - .34, x + .34, -7.74, -7.06, R, R + 3.1);
@@ -57,10 +60,9 @@ function outside(k) {
   // fences, closed road, exit gate
   const fence = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 8)); k.push(a[0], a[1], Math.atan2(b[1] - a[1], b[0] - a[0])); for (let i = 0; i <= n; i++) k.cyl('mullion', [L * i / n, 0, 0], [L * i / n, 0, 5], .13, .13, 10); for (const h of [.4, 1.3, 2.2, 3.1, 4, 4.85]) k.box('mullion', 0, L, -.05, .05, h - .06, h + .06, { den: 2 }); k.solid(0, L, -.2, .2, -1, 12); k.pop(); };
   fence([x0, y0], [36, y0]); fence([52, y0], [x1, y0]); for (const x of [x0, x1]) { fence([x, y0], [x, -40]); fence([x, -9], [x, 1]); } fence([x0, 1], [-14.4, 1]); fence([54.4, 1], [x1, 1]);
-  const striped = (a, b, h, t = .12) => { const L = b - a, n = Math.round(L / 1.2); for (let i = 0; i < n; i++) k.box(i % 2 ? 'whiteline' : 'orange', a + L * i / n, a + L * (i + 1) / n, -t, t, h - .33, h + .33, { den: 2 }); };
-  for (const x of [x0, x1]) { for (const y of [-34.5, -24.5, -14.5]) { k.push(x, y, PI / 2, -.45); striped(-4, 4, 3.4); striped(-4, 4, 2.1); for (const u of [-3.4, 3.4]) { k.rbox('mullion', u - .1, u + .1, -.1, .1, 0, 5, .02); k.rbox('mullion', u - .1, u + .1, -1.4, 1.4, 0, .2, .02); } k.pop(); } k.solid(x - .3, x + .3, -40, -9, -1, 12); }
-  k.push(36, y0, 0); striped(.8, 16, 3.3, .1); k.rbox('orange', -.7, .9, -.8, .8, 0, 4, .08); for (const u of [.2, 15.8]) k.cyl('mullion', [u, .5, 0], [u, .5, 10.4], .16, .16, 12); k.solid(-.7, 16, -.4, .4, -1, 12); k.pop();
-  for (const [x, y] of [[x0 + 4, -36.5], [x0 + 5, -28], [x0 + 4.4, -17], [x1 - 4, -36], [x1 - 5, -21], [x1 - 4.4, -13]]) { k.box('rubber', x - .6, x + .6, y - .6, y + .6, -.45, -.33); k.lathe('orange', [x, y, -.35], [[.46, 0], [.31, .7]]); k.lathe('whiteline', [x, y, -.35], [[.31, .7], [.2, 1.3]]); k.lathe('orange', [x, y, -.35], [[.2, 1.3], [.08, 2.1], [0, 2.12]]); }
+  for (const x of [x0, x1]) { for (const y of [-34.5, -24.5, -14.5]) barricade(k, x, y, PI / 2, -.45); k.solid(x - .3, x + .3, -40, -9, -1, 12); }
+  k.push(36, y0, 0); striped(k, .8, 16, 3.3, .1); k.rbox('orange', -.7, .9, -.8, .8, 0, 4, .08); for (const u of [.2, 15.8]) k.cyl('mullion', [u, .5, 0], [u, .5, 10.4], .16, .16, 12); k.solid(-.7, 16, -.4, .4, -1, 12); k.pop();
+  for (const [x, y] of [[x0 + 4, -36.5], [x0 + 5, -28], [x0 + 4.4, -17], [x1 - 4, -36], [x1 - 5, -21], [x1 - 4.4, -13]]) cone(k, x, y, -.45);
   // street lights
   for (const [x, y, d] of [[-30, -44, 1], [66, -44, 1], [-30, -100, -1], [64, -100, -1]]) { k.cyl('mullion', [x, y, 0], [x, y, 19], .3, .18, 14, { gy: 6 }); k.lathe('concrete', [x, y, 0], [[.9, 0], [.9, 1], [.35, 1.1]]); k.cyl('mullion', [x, y, 18.8], [x, y + d * 5, 19.6], .11, .11, 10); k.rbox('mullion', x - .5, x + .5, y + d * 5 - 1.2, y + d * 5 + 1.2, 19.5, 19.9, .08); panelLight(k, x, y + d * 5, 19.5, .7, 1.8, 9); k.solid(x - .8, x + .8, y - .8, y + .8, 0, 19); }
   k.pop();

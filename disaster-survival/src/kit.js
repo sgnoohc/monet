@@ -21,7 +21,9 @@ export const MAT = {
   // the airport
   terrazzo: [1.7, .35, [.56, .55, .54]], carpet: [1.3, .4, [.05, .062, .095]], ceiltile: [3.66, .5, [.72, .72, .70]], oak: [3.1, .5, [.40, .24, .125], 1], seat: [.6, .5, [.022, .023, .026]], panel: [2, .7, [.62, .63, .63]], mullion: [1, .7, [.085, .09, .095]], apron: [5, 7, [.31, .305, .29]],
   yellowline: [1, 9, [.58, .40, .03]], whiteline: [1, 9, [.7, .7, .68]], redline: [1, 9, [.45, .03, .02]], rubber: [1, .5, [.022, .022, .024]], laminate: [1, .35, [.52, .53, .54]], navy: [1, .4, [.022, .05, .11]], tray: [1, .5, [.2, .21, .23]], lightpanel: [1, .8, [.8, .8, .8]], orange: [1, .8, [.62, .16, .02]],
-  pine: [3.1, .5, [.50, .39, .27], 1], moss: [1.3, .4, [.06, .10, .062]], brand: [1, .5, [.012, .15, .062]],
+  pine: [3.1, .5, [.50, .39, .27], 1], moss: [1.3, .4, [.06, .10, .062]], brand: [1, .5, [.012, .15, .062]], sea: [.6, .24, [.30, .43, .52]],
+  // the bridges: old green steel, wooden poles, broken concrete
+  girder: [.9, .9, [.085, .125, .10]], timber: [1.05, .9, [.17, .145, .115], 1], galv: [.6, .6, [.36, .375, .38]], rubble: [2.4, 1, [.36, .345, .32]],
   jet: [1, 3, [.72, .73, .74]], american: [1, 3, [.6, .61, .63]], delta: [1, 3, [.7, .7, .71]], united: [1, 3, [.7, .7, .71]],
 };
 const FACES = { 'x-': 1, 'x+': 1, 'y-': 1, 'y+': 1, d: 1, u: 1 };
@@ -29,7 +31,7 @@ const FACES = { 'x-': 1, 'x+': 1, 'y-': 1, 'y+': 1, d: 1, u: 1 };
 export class Kit {
   constructor(zone = zoneAt) {
     this.zoneAt = zone; this.eps = zone === zoneAt ? 0 : 1e-6; this.phys = new Physics(); this.parts = new Map(); this.charts = []; this.doors = []; this.fans = []; this.lamps = []; this.pads = [];
-    this.group = 'static'; this.stack = []; this.o = [0, 0, 1, 0, 0]; this.rot = 0; this.seed = 5;
+    this.group = 'static'; this.swap = {}; this.stack = []; this.o = [0, 0, 1, 0, 0]; this.rot = 0; this.seed = 5;
   }
   rnd() { return (this.seed = (this.seed * 16807) % 2147483647) / 2147483647; }
 
@@ -52,6 +54,7 @@ export class Kit {
   // Flat polygon, corners counter-clockwise from the front, in local coordinates.
   // o.chart: share another surface's light patch; o.col: per-corner or single tint; o.uv: explicit texture coordinates (metres)
   poly(mat, pts, o = {}) {
+    mat = this.swap[mat] || mat; // `swap` paints a whole building in another finish
     const P = o.raw ? pts : pts.map(p => this.T(p)), a = P[0], b = P[1], c = P[2], e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const L = Math.hypot(...n); if (L < 1e-9) return; n = n.map(v => v / L);
     const m = MAT[mat]; let t, s; if (Math.abs(n[2]) > .999) { t = [1, 0, 0]; s = [0, 1, 0]; } else { const q = Math.hypot(n[0], n[1]); t = [-n[1] / q, n[0] / q, 0]; s = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]]; }
@@ -89,6 +92,7 @@ export class Kit {
   }
   // Curved surface f(s, t) -> [u, v, h]; s runs around, t runs along; the outside is on the ds x dt side.
   surf(mat, nu, nv, f, o = {}) {
+    mat = this.swap[mat] || mat;
     const m = MAT[mat], at = this.o, F = (s, t) => this.T(f(s, t), at), nrm = (s, t) => { const e = 1e-3, t0 = Math.max(e * 2, Math.min(1 - e * 2, t)), a = F(s - e, t0), b = F(s + e, t0), c = F(s, t0 - e), d = F(s, t0 + e), p = b.map((v, i) => v - a[i]), q = d.map((v, i) => v - c[i]); let n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; const l = Math.hypot(...n) || 1; return n.map(v => v / l * (o.flip ? -1 : 1)); };
     let ch = null; if (m[1]) { const gx = o.gx || Math.max(3, Math.min(9, nu + 1)), gy = o.gy || Math.max(2, Math.min(6, nv + 1)); ch = { fn: (s, t) => [F(s, t), nrm(s, t)], nx: gx, ny: gy, off: o.off || .03, ins: o.ins || .03 }; this.charts.push(ch); }
     const cen = F(.25, .5), c2 = F(.75, .5), d = this.part(mat, o.zone || this.zone(cen.map((v, i) => (v + c2[i]) / 2), [0, 0, 0])), base = d.p.length / 3, col = o.col || [1, 1, 1];

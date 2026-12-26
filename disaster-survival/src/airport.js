@@ -120,7 +120,7 @@ function cart(k, x, y, deg, tow) { // luggage cart, or the little tractor that p
 // What differs between this airport and the one in arrival.js. exit: the front doors work and there is a way out past security. more: adds to the outside.
 export const PLAIN = { gates: GATES, planes: GATES, signs: SIGNS, vending: VENDING, wood: 'oak', carpet: 'carpet', exit: false, more: null };
 export function build(v = PLAIN) {
-  const k = new Kit(zoneAt), o6 = { den: .6 }, W = v.wood;
+  const k = new Kit(zoneAt), o6 = { den: .6 }, W = v.wood; k.swap = v.swap || {};
   // ---------- outside ----------
   for (const [a, b] of v.exit ? [[-700, -46], [-9, 30]] : [[-700, 30]]) rect(k, 'grass', -900, 940, a, b, ROAD - .1, true, { den: 24 }); rect(k, 'grass', -900, 940, 30, 1200, APRON - .1, true, { den: 24 }); rect(k, 'apron', -260, 300, 30, 420, APRON, true, { den: 5 }); k.poly('concrete', [[-900, 30, APRON - .1], [-14, 30, APRON - .1], [-14, 30, ROAD], [-900, 30, ROAD]].reverse(), { den: 6 }); k.poly('concrete', [[54, 30, APRON - .1], [940, 30, APRON - .1], [940, 30, ROAD], [54, 30, ROAD]].reverse(), { den: 6 });
   for (let x = -260; x <= 300; x += 20) rect(k, 'mullion', x - .07, x + .07, 31, 420, APRON + .012, true, { den: 30 }); for (let y = 50; y < 420; y += 20) rect(k, 'mullion', -260, 300, y - .07, y + .07, APRON + .014, true, { den: 30 });

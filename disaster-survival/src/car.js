@@ -87,8 +87,8 @@ function weld(g) { g.computeVertexNormals(); const P = g.attributes.position, N 
 // ---------- paint and glass ----------
 const HINGE = { up: [0, 1.775, 4.74 - HALF], low: [0, .69, 5.04 - HALF] };
 const LOT = 12 - .5; // feet: the underside of the roof over the rental cars
-function look(tex, u, part, glass, lot) { // part: 0 body, 1 upper gate, 2 lower gate, 3 loose painted bits
-  const m = new THREE.MeshStandardMaterial({ map: tex.colour, normalMap: tex.normal, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: A.outEnv }); m.defines = { ...m.defines, PART: part, ...(glass ? { PANE: 1 } : {}), ...(lot ? { LOT: 1 } : {}) };
+function look(tex, u, part, glass, lot, road) { // part: 0 body, 1 upper gate, 2 lower gate, 3 loose painted bits
+  const m = new THREE.MeshStandardMaterial({ map: tex.colour, normalMap: tex.normal, roughness: 1, metalness: 1, side: THREE.DoubleSide, envMap: A.outEnv }); m.defines = { ...m.defines, PART: part, ...(glass ? { PANE: 1 } : {}), ...(lot ? { LOT: 1 } : {}), ...(road ? { ROADWAY: 1 } : {}) };
   if (glass) Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U, u, { tFinish: { value: tex.finish }, tRelief: { value: tex.relief } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest; varying vec3 vRest, vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRest = rest; vW = (modelMatrix * vec4(transformed, 1.)).xyz;');
@@ -96,7 +96,9 @@ function look(tex, u, part, glass, lot) { // part: 0 body, 1 upper gate, 2 lower
       varying vec3 vRest, vW; uniform sampler2D tFinish, tRelief; uniform vec3 six[6], sunCol, sunDir; uniform vec4 tint; uniform float glow, lights, envLevel, sunLevel, rain; ${SKYFN}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // what the paint and windows mirror: sky, house front, driveway and grass
-      #ifdef LOT // at the airport: asphalt below, the lit roof above, sky beyond it
+      #ifdef ROADWAY // out on the road: wet asphalt below, sky above
+      vec3 around(vec3 p, vec3 d){ if (d.y > -.02) return skyAt(d); return mix(vec3(.09) * six[4] * .318, skyAt(vec3(d.x, .03, d.z)), smoothstep(6., 45., p.y / -d.y)); }
+      #elif defined(LOT) // at the airport: asphalt below, the lit roof above, sky beyond it
       vec3 around(vec3 p, vec3 d){ vec3 c = d.y > -.02 ? skyAt(d) : vec3(0.); float t = 1e4;
         if (d.y < 0.) { t = (p.y + .15) / -d.y; c = mix(vec3(.1) * six[4] * .318, skyAt(vec3(d.x, .03, d.z)), smoothstep(9., 45., t)); }
         else { t = (${(LOT * .3048).toFixed(3)} - p.y) / max(d.y, .001); vec2 h = p.xz + d.xz * t, a = h - vec2(${toWorld(-18, 0)[0].toFixed(3)}, ${toWorld(0, -50)[2].toFixed(3)}), b = vec2(${toWorld(50, 0)[0].toFixed(3)}, ${toWorld(0, -86)[2].toFixed(3)}) - h; if (min(min(a.x, a.y), min(b.x, b.y)) > 0.) { c = vec3(.62) * six[5] * .318; vec2 q = vec2(mod(h.x - ${toWorld(2, 0)[0].toFixed(3)} + 1.829, 3.658) - 1.829, mod(h.y - ${toWorld(0, -57.5)[2].toFixed(3)} + 1.6, 3.2) - 1.6); c += vec3(2.4, 2.5, 2.5) * smoothstep(.22, .16, abs(q.x)) * smoothstep(.8, .72, abs(q.y)); } }
@@ -141,14 +143,14 @@ function look(tex, u, part, glass, lot) { // part: 0 body, 1 upper gate, 2 lower
       #endif
       outgoingLight += glow * (.006 + .08 * pow(1. - facing, 2.)) * dot(six[0] + six[1] + six[2] + six[3] + six[4], vec3(.06)) * vec3(.35, 1., .45);
       #include <opaque_fragment>`); };
-  m.customProgramCacheKey = () => `car${part}${glass ? 'g' : ''}${lot ? 'l' : ''}`; return m;
+  m.customProgramCacheKey = () => `car${part}${glass ? 'g' : ''}${lot ? 'l' : ''}${road ? 'r' : ''}`; return m;
 }
 
 // ---------- wheels, trim and inside ----------
 const indexed = g => { if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
 const TREAD = () => print('tread', 512, 128, (g, w, h) => { const d = g.createImageData(w, h), H = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / w * 8, v = y / h * 5, r = Math.floor(v), f = v - r, e = (u + r * .37 + (r % 2 ? f : -f) * .3) % 1, zig = Math.min(f, 1 - f) * 5, blk = Math.min(e, 1 - e) * 7; H[y * w + x] = clamp(Math.min(zig, blk) * 1.6 - .5, 0, 1); } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, a = H[y * w + (x + w - 1) % w] - H[y * w + (x + 1) % w], b = H[(y + 1) % h * w + x] - H[(y + h - 1) % h * w + x], l = Math.hypot(a, b, .6); d.data.set([127 + 127 * a / l, 127 + 127 * b / l, 127 + 127 * .6 / l, 255], i * 4); } g.putImageData(d, 0, 0); }, { data: 1 });
-function wheel(p, group, out) { // centred on the hub, `out` is +1 or -1 for the side facing outwards
-  const turn = g => g.rotateZ(-PI / 2 * out), rubber = { col: [.018, .018, .019], r: .88 }, tread = { ...rubber, n: TREAD(), ns: 1.6 }, black = { col: [.022, .023, .025], r: .32, m: .5 }, cut = { col: [.5, .51, .53], r: .34, m: .3 }, add = (o, g, at = 0) => p.add(o, g, [at * out, 0, 0], [0, 0, 0], group), R = HUB, W = .1375;
+function wheel(p, group, out, hub) { // centred on the hub, `out` is +1 or -1 for the side facing outwards
+  const still = p.add.bind(p), turn = g => g.rotateZ(-PI / 2 * out), rubber = { col: [.018, .018, .019], r: .88 }, tread = { ...rubber, n: TREAD(), ns: 1.6 }, black = { col: [.022, .023, .025], r: .32, m: .5 }, cut = { col: [.5, .51, .53], r: .34, m: .3 }, add = (o, g, at = 0) => p.add(o, g, [at * out, 0, 0], [0, 0, 0], group), R = HUB, W = .1375;
   const t = lathe([[R - .012, -W + .03], [R - .002, -W * .55], [R, 0], [R - .002, W * .55], [R - .012, W - .03]], 72), T = t.attributes.uv; for (let i = 0; i < T.count; i++) T.setX(i, T.getX(i) * 9); add(tread, turn(t));
   add(rubber, turn(lathe([[R - .012, W - .03], [R - .03, W - .008], [R - .07, W + .002], [R - .11, W - .002], [.292, W - .012], [.272, W - .022], [.262, W - .03]], 72))); add(rubber, turn(lathe([[.26, -W + .02], [R - .07, -W], [R - .03, -W + .008], [R - .012, -W + .03]], 48)));
   add(black, turn(lathe([[.272, W - .022], [.268, W - .012], [.256, W - .02], [.25, .02], [.24, -W + .02]], 60))); add(cut, turn(lathe([[.2735, W - .021], [.27, W - .009], [.262, W - .012]], 72)));
@@ -158,7 +160,7 @@ function wheel(p, group, out) { // centred on the hub, `out` is +1 or -1 for the
   const face = new THREE.ExtrudeGeometry(disc, { depth: .03, bevelEnabled: true, bevelThickness: .006, bevelSize: .005, bevelSegments: 2, curveSegments: 40 }), at = new THREE.BufferGeometry(), un = new THREE.BufferGeometry(), N = face.attributes.normal, sets = [[], []]; for (let i = 0; i < N.count; i += 3) sets[N.getZ(i) > .95 && N.getZ(i + 1) > .95 ? 0 : 1].push(i, i + 1, i + 2);
   [at, un].forEach((g, k) => { for (const n of ['position', 'normal', 'uv']) { const q = face.attributes[n], v = []; for (const i of sets[k]) for (let c = 0; c < q.itemSize; c++) v.push(q.array[i * q.itemSize + c]); g.setAttribute(n, new THREE.Float32BufferAttribute(v, q.itemSize)); } indexed(g); g.rotateY(PI / 2 * out); });
   add(cut, at, W - .062); add(black, un, W - .062); add(black, turn(new THREE.CylinderGeometry(.034, .04, .014, 24)), W - .018); for (let i = 0; i < 5; i++) { const [y, z] = pt(.062, i * PI * .4 + .3); add(black, turn(new THREE.CylinderGeometry(.009, .009, .016, 8)).translate(0, y, z), W - .02); }
-  add({ col: [.32, .31, .3], r: .3, m: .9 }, turn(new THREE.CylinderGeometry(.18, .18, .03, 40)), .015); add({ col: [.62, .36, .02], r: .35 }, rbox(.075, .2, .09, .02).translate(0, -.1, .165), .025);
+  add({ col: [.32, .31, .3], r: .3, m: .9 }, turn(new THREE.CylinderGeometry(.18, .18, .03, 40)), .015); still({ col: [.62, .36, .02], r: .35 }, rbox(.075, .2, .09, .02).translate(0, -.1, .165), [.025 * out, 0, 0], [0, 0, 0], hub); // the brake does not turn with the wheel
 }
 function flare(ax, sgn) { // plastic lip around a wheel opening
   const rows = [], prof = [[.566, -.004], [.556, .012], [.51, .02], [.484, .014], [.476, 0], [.47, -.03], [.47, -.13]], way = []; for (let y = .33; y < .45; y += .04) way.push([-1, y]); for (let i = 0; i <= 40; i++) way.push([PI - i / 40 * PI, .45]); for (let y = .42; y > .32; y -= .04) way.push([1, y]);
@@ -168,18 +170,19 @@ function flare(ax, sgn) { // plastic lip around a wheel opening
 }
 const plate = () => print('plate', 512, 256, (g, w, h) => { g.fillStyle = '#eef0ec'; g.fillRect(0, 0, w, h); const q = g.createLinearGradient(0, h, 0, h * .4); q.addColorStop(0, '#f0a04a'); q.addColorStop(1, '#eef0ec'); g.fillStyle = q; g.fillRect(0, h * .4, w, h * .6); g.strokeStyle = '#20303a'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#17324a'; g.font = '700 34px system-ui, Arial, sans-serif'; g.fillText('SURVIVAL', w / 2, 36); g.font = '700 128px "Arial Narrow", system-ui, sans-serif'; g.fillText('ESC 4PE', w / 2, 146, 450); });
 
+const E = new THREE.Euler(), Q = new THREE.Quaternion(), XAXIS = new THREE.Vector3(1, 0, 0);
 let ART; // every car shares one drawing
 export class Car {
   constructor(scene, phys, low, spot = CAR) {
-    const turned = spot.turn ? -1 : 1, [x, mid] = midOf(spot), z = mid - HALF, a = phys.floorAt(x, z + AXLE[0]), b = phys.floorAt(x, z + AXLE[1]), tex = ART ||= artwork(low), body = shell(), g = this.g = new THREE.Group(), at = s => s - HALF; blockCar(phys, spot); scene.add(g);
+    const turned = spot.turn ? -1 : 1, [x, mid] = midOf(spot), z = mid - HALF, a = phys.floorAt(x, z + AXLE[0]), b = phys.floorAt(x, z + AXLE[1]), tex = ART ||= artwork(low), body = shell(), g = this.g = new THREE.Group(), at = s => s - HALF; this.block = spot.loose ? [] : blockCar(phys, spot); this.wheels = []; scene.add(g); // loose: it gets driven
     this.six = { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }; this.glow = { value: 0 }; this.lights = { value: .05 }; this.open = 0; this.level = '';
     const u = { tint: { value: new THREE.Vector4(...(spot.tint || [0, 0, 0]), spot.tint ? 1 : 0) }, six: this.six, glow: this.glow, lights: this.lights, sunCol: { value: new THREE.Color().setRGB(...A.sun.light) }, sunDir: { value: new THREE.Vector3(...A.sun.sun) } }, tail = body.clone(), ix = []; { const I = body.index.array, P = body.attributes.position; for (let i = 0; i < I.length; i += 3) if ([0, 1, 2].every(k => P.getZ(I[i + k]) > at(4.4) && P.getY(I[i + k]) > .5)) ix.push(I[i], I[i + 1], I[i + 2]); tail.setIndex(ix); }
-    const put = (geo, part, group) => [false, true].forEach(glass => { if (part === 3 && glass) return; const m = new THREE.Mesh(geo, look(tex, u, part, glass, !!spot.tint)); m.castShadow = !glass; m.receiveShadow = !glass; m.renderOrder = glass ? 3 : 0; group.add(m); });
+    const put = (geo, part, group) => [false, true].forEach(glass => { if (part === 3 && glass) return; const m = new THREE.Mesh(geo, look(tex, u, part, glass, !!spot.tint, spot.road)); m.castShadow = !glass; m.receiveShadow = !glass; m.renderOrder = glass ? 3 : 0; group.add(m); });
     put(body, 0, g); this.gates = {}; for (const [n, part] of [['up', 1], ['low', 2]]) { const h = HINGE[n], q = this.gates[n] = new THREE.Group(); q.position.set(...h); g.add(q); put(tail.clone().translate(-h[0], -h[1], -h[2]), part, q); }
     const paintBit = geo => { indexed(geo); const T = geo.attributes.uv; for (let i = 0; i < T.count; i++) T.setXY(i, ...uvPaint); geo.setAttribute('rest', geo.attributes.position.clone()); put(geo, 3, g); };
     // outside parts and the cabin use the same light as the other loose things; the cabin gets less of it
     const o = this.outer = new Prop(g), c = this.cabin = new Prop(g), up = this.gates.up, dn = this.gates.low, plastic = { col: [.02, .021, .023], r: .7 }, gloss = { col: [.004, .004, .005], r: .12 }, bright = { col: [.5, .52, .54], r: .3, m: .9 };
-    for (const s of AXLE) for (const sgn of [1, -1]) { const q = new THREE.Group(); q.position.set(sgn * .845, HUB, at(s)); q.rotation.x = s * 2.1 + sgn; g.add(q); wheel(o, q, sgn); o.add(plastic, flare(s, sgn)); const well = { col: [.008, .008, .008], r: 1 }; c.add(well, new THREE.CylinderGeometry(.497, .497, .44, 40, 1, true, 0, PI).rotateX(-PI / 2).rotateY(PI / 2).rotateX(PI / 2), [sgn * .765, .45, at(s)]); c.add(well, new THREE.CircleGeometry(.497, 40, 0, PI).rotateY(PI / 2), [sgn * .56, .45, at(s)]); }
+    for (const s of AXLE) for (const sgn of [1, -1]) { const hub = new THREE.Group(), q = new THREE.Group(), base = s * 2.1 + sgn; hub.position.set(sgn * .845, HUB, at(s)); q.rotation.x = base; hub.add(q); g.add(hub); this.wheels.push({ hub, q, base, front: s < 2 }); wheel(o, q, sgn, hub); o.add(plastic, flare(s, sgn)); const well = { col: [.008, .008, .008], r: 1 }; c.add(well, new THREE.CylinderGeometry(.497, .497, .44, 40, 1, true, 0, PI).rotateX(-PI / 2).rotateY(PI / 2).rotateX(PI / 2), [sgn * .765, .45, at(s)]); c.add(well, new THREE.CircleGeometry(.497, 40, 0, PI).rotateY(PI / 2), [sgn * .56, .45, at(s)]); }
     for (const sgn of [1, -1]) { paintBit(rbox(.2, .115, .11, .045, { s: 5 }).translate(sgn * 1.09, 1.4, at(1.9))); o.add(gloss, rbox(.19, .05, .1, .022), [sgn * 1.085, 1.372, at(1.9)]); o.add(gloss, rbox(.12, .035, .06, .015), [sgn * .97, 1.355, at(1.9)]); o.add({ col: [.8, .82, .84], r: .04, m: 1 }, new THREE.PlaneGeometry(.155, .085), [sgn * 1.09, 1.458, at(1.957)]); }
     o.add(gloss, bendFin(), [0, 1.875, at(4.42)]); o.add(gloss, rbox(1.18, .022, .1, .01), [0, 1.782, at(4.79)], [.12, 0, 0]); o.add(plastic, tube([[0, 1.36, 5.0 - HALF - HINGE.up[2] - .0 + HINGE.up[2]], [-.12, 1.375, at(5.0)], [-.4, 1.385, at(4.985)]].map(v => [v[0], v[1] - HINGE.up[1], v[2] - HINGE.up[2]]), .008, 12, 6), [0, 0, 0], [0, 0, 0], up); for (const v of [[[-.55, 1.325, 1.5], [.05, 1.345, 1.375]], [[.02, 1.33, 1.365], [.62, 1.35, 1.49]]]) o.add(plastic, tube([v[0], v[0].map((q, i) => (q + v[1][i]) / 2 + (i === 2 ? -.02 : .004)), v[1]].map(q => [q[0], q[1], at(q[2])]), .008, 10, 6));
     o.add({ map: plate(), r: .5 }, new THREE.PlaneGeometry(.305, .152), [0, .882 - HINGE.low[1], at(5.068) - HINGE.low[2]], [.03, 0, 0], dn); o.add(gloss, rbox(.36, .02, .03, .008), [0, .965 - HINGE.low[1], at(5.055) - HINGE.low[2]], [0, 0, 0], dn);
@@ -192,6 +195,8 @@ export class Car {
     for (const p of [o, c]) { p.build(); p.blob.visible = false; } g.position.set(x, 0, z + HALF); const pitch = Math.atan2(a - b, AXLE[1] - AXLE[0]); g.rotation.x = pitch; g.position.y = (a + b) / 2 - ((AXLE[0] + AXLE[1]) / 2 - HALF) * -Math.sin(pitch) * -1; g.rotation.y = turned < 0 ? PI : 0; g.updateMatrixWorld(true); this.light();
   }
   light() { const p = this.g.position, [x, y] = toPlan(p.x, p.z), [d, l] = lightAt(x, y, 3.6), D = U.dayLevel.value, L = U.lampLevel.value; for (let i = 0; i < 6; i++) { const v = this.six.value[i]; v.set(d[i * 3] * D + l[i * 3] * L, d[i * 3 + 1] * D + l[i * 3 + 1] * L, d[i * 3 + 2] * D + l[i * 3 + 2] * L); this.outer.six.value[i].copy(v); this.cabin.six.value[i].copy(v).multiplyScalar(i === 5 ? .16 : .42); } for (const m of this.cabin.mats.values()) m.envMapIntensity = 0; }
+  // Puts it somewhere else while it is driven. lean: how far the ground under it has tipped around the x axis.
+  place({ x, y, z, yaw, pitch = 0, lean = 0, steer = 0, roll = 0 }) { const g = this.g; g.position.set(x, y, z); g.quaternion.setFromEuler(E.set(pitch, yaw, 0, 'YXZ')); if (lean) g.quaternion.premultiply(Q.setFromAxisAngle(XAXIS, lean)); for (const w of this.wheels) { w.q.rotation.x = w.base - roll; if (w.front) w.hub.rotation.y = -steer; } g.updateMatrixWorld(true); this.light(); }
   mirrors(env) { for (const m of this.outer.mats.values()) m.envMap = env; } // what its metal parts reflect
   // t: 0 shut to 1 open. The glass half swings up, the lower half folds down flat.
   gate(t) { this.open = t; const e = ease(t); this.gates.up.rotation.x = -1.42 * e; this.gates.low.rotation.x = 1.5 * e; }
