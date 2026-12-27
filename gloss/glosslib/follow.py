@@ -42,7 +42,7 @@ def load(p, have=None):
             for k, v in (("name", str(n["id"])), ("what", ""), ("value", ""), ("symbol", ""), ("unit", ""), ("steps", [])):
                 n.setdefault(k, v)
             n.setdefault("brief", n["value"])
-            n.setdefault("tag", n["symbol"] or n["name"])
+            n.setdefault("tag", n["symbol"] or n["name"].partition(":")[0])
             for s in n["steps"]:
                 for k, v in (("why", ""), ("file", None), ("lines", []), ("way", []), ("when", "run"), ("parts", []), ("sums", []), ("gives", ""), ("pic", None), ("note", ""), ("late", False), ("checks", [])):
                     s.setdefault(k, v)
@@ -366,9 +366,8 @@ def ladder(d, i, at, w):
         for r, t in enumerate(rows):
             out.append([("found" if j == at else "text", f" {j + 1 if r == 0 else '':>2} {t} ")])
         for t in tags:
-            t = f"◂ {t}"
-            t = t if len(t) <= w - 6 else t[:w - 7] + "…"
-            out.append([("dim", "  │   "), ("out", t)])
+            for r, q in enumerate(fit(t, w - 8)):
+                out.append([("dim", "  │   "), ("out", ("◂ " if r == 0 else "  ") + q)])
         for r, t in enumerate(fit(s["gives"], w - 5) if s["gives"] else []):
             out.append([("title", "  ▼ " if r == 0 else "    "), ("in", t)])
     if at == len(n["steps"]):
