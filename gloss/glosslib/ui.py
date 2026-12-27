@@ -8,7 +8,7 @@ import textwrap
 import threading
 import time
 
-from . import ledger, lesson, llm, pic, route, style
+from . import follow, lesson, llm, pic, route, style
 from .style import STYLES as S
 
 CONFIG = os.path.expanduser("~/.config/gloss.json")
@@ -21,7 +21,7 @@ WORD = re.compile(r"\w+|[^\w\s]+")
 KEYS = [
     ("tour", "ON A TOUR", [("Space", "next stop"), ("Backspace", "the stop before"), ("+", "more detail, at the same place"), ("-", "less detail"), ("x", "more about this step: values, why, new words, a question"), ("c", "chapters: go to one"),
                            (".", "the step that explains the cursor's line"), ("s", "the box beside the code, or under it"), ("f", "the data at every step; again: back"), ("T", "leave the tour; again: come back to it"), ("t", "all tours; a new one")]),
-    ("", "THE NUMBERS", [("v", "where every number comes from: random, FLUKA, weights or computed; the formula, and a second calculation to compare")]),
+    ("", "THE NUMBERS", [("v", "follow the numbers of one run: a map of them, and for each the steps, the code and the values that make it")]),
     ("ask", "ASK CLAUDE", [("a", "ask about the block that you are in; again: ask further"), ("A", "earlier questions about it"), ("J K", "scroll the answer"), ("Ctrl-c", "stop an answer"), ("q", "back to the explanation"), ("E", "explain this function (again)")]),
     ("hits", "FIND", [("/", "search in this file"), ("S", "a word in all code and explanations; again: the list"), ("n N", "next, previous hit"), ("* #", "the word here: next, previous"), ("g*", "the word here, in all files"), ("Esc", "done with the search"),
                       (", Space", "highlighting off; n: on again"), ("p", "any function, by name"), ("o", "functions of this file"), ("e", "files, with your progress")]),
@@ -1019,7 +1019,7 @@ class Reader:
 
     def hotkeys(self):
         """[(key, what it does)] here and now, the most useful first."""
-        seen = [("v", "numbers")] if ledger.there(self.p) else []
+        seen = [("v", "numbers")] if follow.there(self.p) else []
         end = [("a", "ask Claude"), ("t", "tours")] + seen + [(":q", "quit")]
         m = self.mode()
         if m == "tour":
@@ -1711,7 +1711,7 @@ class Reader:
         elif k == "c":
             self.chapters()
         elif k == "v":
-            ledger.show(self)
+            follow.show(self)
         elif k in ("+", "=", "-", "_") and self.tour:
             self.deeper(1 if k in ("+", "=") else -1)
         elif k == "x" and self.boxed():

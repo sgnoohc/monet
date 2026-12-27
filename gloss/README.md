@@ -117,50 +117,71 @@ A tour asks Claude once per chapter. For bibim, one decay is about 530 different
 
 ## The numbers
 
-A tour explains the code. `v` follows the **numbers** of one run through it: the function that is running, what each of its lines gave, and under the line that computes a number, the formula with the values in it.
+A tour explains the code. `v` follows the **numbers** of one run: where each one comes from, how it is made, and in which line.
+
+**The map** shows all of them on one page, from what goes in at the top to what is saved at the bottom. Go to one with the arrow keys: `●` marks what goes into it, `◆` what is made from it. Enter shows how it is made.
 
 ```
- 3/8 How many particles reach the boundary  9 of 13        src/bibim/fast.py   generate ▸ sample ▸ _batch ▸ multiplicity
+ THE DECAY                                                      how it is made
+   z   where the muon decays          ● -92.45 m                dice ▸ table of FLUKA's decays
+   N   how many particles arrive        3                       z ▸ network 1 ▸ dice
 
- 369       p = torch.softmax(_mlp((z / Z_SCALE_CM).float()...      ▏ p = [0.338815, 0.155443, 0.0896895, …]  1 × 40
- 370 ▶     c = torch.cumsum(p, 1)                                  ▏ c = [0.338815, 0.494258, 0.583947, …]  1 × 40
- 371       u = torch.rand((z.shape[0], 2), ...                     ▏ u = [0.55596, 0.442023]  1 × 2
- 372 ▶     b = (u[:, :1] > c / c[:, -1:]).sum(1)                   ▏ b = 2
- ┏━ = Bin of N computed ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
- ┃ b = the first bin with C_b ≥ u1                      │ made from                      ┃
- ┃   C[1] = 0.494258  <  u1 = 0.55596  ≤  C[2] = 0.584  │  1  =  Chances of N   line 369 ┃
- ┃ in the code                                          │  2  R  Random number  line 371 ┃
- ┃   u1   u[:, :1] = 0.55596                            │                                ┃
- ┃ ✓ redone: the same                                                                    ┃
- ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- 373       lo, hi = self.n_lo[b], self.n_hi[b]
+ ITS PARTICLES, ONE AFTER THE OTHER     particle 1   particle 2
+   what is known before               ◆ z, N         z, N, 1 particle
 ```
 
-Lines that have not run yet have no value. `↓` goes to the next number, and so through the code. `m` shows only the maths, `o` the code of the training that made a table or weights, `l` a list of all numbers.
-
-The letters say where a number comes from: `R` random, `D` a dataset, `W` trained weights, `S` a setting, `=` computed. `1` to `9` go to what it is made from, `u` to where it is used, Backspace back. `x` shows
-all values of an array, Enter leaves at the line of code, `!` the next comparison that does not agree. `?` has the rest. On a line of code, `v` opens the number that the line computes.
-
-gloss only shows these numbers. A program of the project works them out and writes `.gloss/numbers.json`, because only the project knows its formulas:
+**A number** is a chain of small steps. They stand on the left; the page of each one always has the same parts:
 
 ```
-{"title": "...", "stages": [{"name": "..."}],
- "items": [{"id": "b", "stage": 0, "name": "Bin of N", "kind": "random | data | weight | setting | result", "symbol": "b", "value": "3", "unit": "",
-            "math": ["the formula"], "put": ["the formula with its numbers"], "say": "a sentence", "of": [["id of an input", "how it is used"]],
-            "at": ["src/file.py", 372, "the text of that line"], "values": [0.1, 0.2], "shape": [2],
-            "checks": [{"kind": "redo | data | fluka", "how": "...", "run": "3", "redo": "3", "n": 1, "diff": 0.0, "limit": 0.0, "ok": true}]}]}
+  7 Throw two random numbers     │  8  See which piece the first one hits
+  │   ◂ Random numbers           │ Count the pieces that end before it. The next one is hit.
+  ▼ u1 = 0.556, u2 = 0.442       │
+  8 See which piece ...          │ THE CODE   src/bibim/fast.py   generate ▸ sample ▸ _batch ▸ _inputs ▸ multiplicity
+  ▼ piece 3: N = 3               │ 372 ▶ b = (u[:, :1] > c / c[:, -1:]).sum(1)
+  9 Read N off the piece         │       A    B━━━━━━━   C━━━━━━━━━━━━
+  │   ◂ Pieces of N              │
+  ▼ N = 3                        │    in the code    what it is                     in this run             comes from
+ → where it goes next            │  A b              how many pieces end before u1  2                       made here
+                                 │  B u[:, :1]       the first random number, u1    0.55596                 step 7
+                                 │  C c / c[:, -1:]  where the pieces end           0.3388, 0.4943, ...     step 6
+                                 │
+                                 │ WITH THE NUMBERS
+                                 │    0.55596 > 0.49426 ?   yes   end of piece 2, N = 2
+                                 │    0.55596 > 0.58395 ?   no    end of piece 3, N = 3
+                                 │
+                                 │    ▼   piece 3: N = 3
+                                 │ ✓ calculated again with NumPy from the model's files and the seed: the same
 ```
 
-Only `id` is needed. To show a number in the code, the file also holds the run, written while it happens:
+Space goes to the next step, and after the last one to the next number, so that the whole run can be read from start to end. A letter goes to where that part comes from, down to the dataset and the training; Backspace comes back. `x` shows all values of the arrays, `m` the map, Enter leaves
+at the line of code. On a line of code, `v` opens the step that it does. `?` has the rest.
+
+gloss only shows these numbers. A program of the project works them out and writes `.gloss/numbers.json`, because only the project knows what its numbers mean:
 
 ```
-"calls":  [{"fn": "multiplicity", "file": "src/file.py", "from": 366, "by": index of the calling one or null, "line": the line there}],
-"events": [[begin, end, index of the call, line, [["name", "value before"]], [["name", "value after"]]]],
+{"title": "...", "command": "...",
+ "map": [{"head": "THE DECAY", "cols": ["particle 1"]}, {"name": "a row", "cells": ["id of a number"], "how": [["dice | table | net | calc", "in a word or two"]]}],
+ "numbers": [{"id": "N", "name": "Number of particles", "what": "a sentence", "value": "3", "symbol": "N", "unit": "", "brief": "3 (on the map)", "steps": [
+     {"key": "b", "do": "See which piece it hits", "why": "a sentence or two", "file": "src/file.py", "lines": [[372, "the text of that line"]], "way": ["the", "functions", "that", "led", "here"], "when": "run | load | training",
+      "parts": [{"line": 372, "col": 5, "code": "u[:, :1]", "is": "what it is", "value": "0.556", "from": "#key of a step | id of a number | here | fixed: why", "values": [0.1, 0.2]}],
+      "sums": ["{B} > 0.494 ?   yes"], "pic": {...}, "late": false, "gives": "piece 3", "note": "",
+      "checks": [{"kind": "redo | data | fluka", "how": "...", "run": "3", "redo": "3", "n": 1, "diff": 0.0, "limit": 0.0, "ok": true}]}]}]}
 ```
 
-`begin` and `end` count upwards through the run. An item then has `"runs": [indices of the events that compute it]`, `"begin": true` if it is what goes into the last of them, `"code": [["symbol", "what the code calls it", "value"]]`, and `"made": [file,
-line, text]` for the code outside the run that made it. `chart` may hold bars (`{"head": [...], "rows": [[name, share, reference or null, its error, is it this one]]}`), a ruler from 0 to 1 (`{"ruler": [[name, from, to]], "at": u}`) or a distribution
-(`{"hist": [...], "from": a, "to": b, "at": value, "axis": "...", "head": "..."}`). A comparison is worth as much as the second calculation is independent: it should not call the code that it checks.
+Only `numbers` with an `id` each is needed, and `do` in each step. The parts get the letters A to G in their order; `{B}` in a sum is the value of part B in its colour, `{B:text}` a text in its colour. `late` puts the sums under the picture. A picture (or a list of them) is one of:
+
+| Picture | Data |
+|---|---|
+| chances end to end, and where a random number falls | `{"ruler": [[name, from, to]], "at": u}` |
+| a distribution, and a value in it | `{"hist": [...], "from": a, "to": b, "at": value, "axis": "...", "head": "..."}` |
+| a share read off a rising curve | `{"curve": [...], "from": a, "to": b, "x": value, "y": share, "axis": "...", "head": "..."}` |
+| the part of a bell curve below a value | `{"bell": value, "share": 0.48}` |
+| a place on a line made of pieces | `{"line": [[name, from, to]], "at": value, "axis": "...", "head": "..."}` |
+| the layers of a network, those from `on` to `to` at work | `{"net": [1, 128, 40], "on": 0, "to": 0}` |
+| bars, with a reference beside them | `{"head": ["...", "..."], "rows": [[name, share, reference or null, its error, is it this one]]}` |
+| a table | `{"table": ["head", ...], "rows": [[...]], "on": [rows to light up]}` |
+
+A comparison is worth as much as the second calculation is independent: it should not call the code that it checks.
 
 ## What comes from where
 

@@ -2,6 +2,7 @@
 """python3 test_gloss.py: the parser, the storage, and the reader in a made-up terminal. Claude is not asked."""
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -10,7 +11,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glosslib import flow, ledger, lesson, llm, pic, ui  # noqa: E402
+from glosslib import follow, lesson, llm, pic, ui  # noqa: E402
 from glosslib.index import Project  # noqa: E402
 from glosslib.notes import Notes  # noqa: E402
 
@@ -366,140 +367,145 @@ class Reader(Screen):
 
 
 class Numbers(Screen):
-    """v: where numbers come from, and the comparison with a second calculation."""
+    """v: the map of the numbers of a run, and the steps that make each."""
+    A = "src/pk/a.py"
 
-    def write(self, **more):
-        at = ["src/pk/a.py", self.line("src/pk/a.py", "t = T(x)"), "t = T(x)"]
+    def line(self, text):
+        return next(n for n, l in enumerate(next(f for f in self.p.files if f.rel == self.A).lines, 1) if text in l)
+
+    def part(self, text, code, what, value, src, **more):
+        l = next(f for f in self.p.files if f.rel == self.A).lines[self.line(text) - 1]
+        return dict({"line": self.line(text), "col": l.index(code), "code": code, "is": what, "value": value, "from": src}, **more)
+
+    def step(self, key, do, *texts, **more):
+        return dict({"key": key, "do": do, "why": f"Why we {do.lower()} is explained here, in a sentence that is long enough to need a second row.", "file": self.A if texts else None, "lines": [[self.line(t), t] for t in texts], "way": ["main", "run"], "gives": f"gives {key}"}, **more)
+
+    def write(self, change=None, **more):
         ok = {"kind": "redo", "how": "by hand", "run": "0.25", "redo": "0.25", "n": 1, "diff": 0.0, "limit": 0.0, "ok": True}
-        d = {"title": "A run", "stages": [{"name": "Sources"}, {"name": "Calculation"}], "items": [
-            {"id": "data", "stage": 0, "name": "The dataset", "kind": "data", "value": "9 rows", "checks": [dict(ok, kind="data")]},
-            {"id": "u", "stage": 0, "name": "A random number", "kind": "random", "value": "0.25", "symbol": "u", "of": [["data", ""]]},
-            {"id": "p", "stage": 1, "name": "The chances", "kind": "result", "value": "2 chances", "of": [["data", "its shares"]], "values": [0.5, 0.5], "shape": [2],
-             "chart": {"head": ["the network", "FLUKA: 9 decays"], "rows": [["a rather long name of a class", 0.5, 0.4, 0.1, True], ["b", 0.5, 0.6, 0.1, False]]}},
-            {"id": "y", "stage": 1, "name": "The result", "kind": "result", "value": "3", "symbol": "y", "unit": "cm", "math": ["y = f(u, p) with a formula that is quite long, so that it has to go on in the next row of a narrow window"], "put": ["f(0.25) = 3"],
-             "of": [["u", "picks"], ["p", "added up"]], "at": at, "checks": [dict(ok, **more)], "chart": {"ruler": [["a", 0, 0.5], ["b", 0.5, 1]], "at": 0.25}},
-            {"id": "e", "stage": 1, "name": "An energy", "kind": "result", "value": "2 MeV", "of": [["y", "y"]], "chart": {"hist": [0, 1, 5, 2, 0], "from": 0, "to": 5, "at": 2.5, "axis": "E", "head": "FLUKA: 8 particles"}}]}
+        p = self.part
+        d = {"title": "A run", "command": "pk --seed 1", "map": [{"head": "WHAT GOES IN"}, {"name": "dataset", "cells": ["data"], "how": [["calc", "measured"]]}, {"head": "THE RUN", "cols": ["first", "second"]}, {"name": "u, p", "cells": ["u", "p"], "how": [["dice", "dice"], ["table", "shares"]]}, {"name": "y   the result", "cells": ["y"]}], "numbers": [
+            {"id": "data", "name": "The dataset", "value": "9 rows", "steps": [self.step("read", "Read it", "from .b import Tool", when="load", pic={"hist": [0, 1, 5, 2, 0], "from": 0, "to": 5, "at": 2.5, "axis": "E", "head": "FLUKA: 8 particles"}, checks=[dict(ok, kind="data")])]},
+            {"id": "u", "name": "A random number", "value": "0.25", "symbol": "u", "steps": [self.step("draw", "Draw it", "t = T(x)", parts=[p("t = T(x)", "t", "the number", "0.25", "here"), p("t = T(x)", "x", "the generator", "seed 1", "fixed: --seed")], sums=["{A} was drawn"], pic={"bell": 0.5, "share": 0.69})]},
+            {"id": "p", "name": "The chances", "value": "2 chances", "brief": "2 chances of a and b", "steps": [
+                self.step("count", "Count them", pic={"table": ["class", "rows", "share"], "rows": [["a rather long name of a class", 5, "0.5"], ["b", 4, "0.4"]], "on": [0]}),
+                self.step("chance", "Make chances", "LIMIT = 3", when="training", parts=[p("LIMIT = 3", "LIMIT", "the chances", "0.5, 0.5", "here", values=[0.5, 0.5]), p("LIMIT = 3", "3", "rows", "9", "data")],
+                          pic=[{"net": [1, 1024, 40], "on": 0}, {"head": ["the network", "FLUKA: 9 decays"], "rows": [["a rather long name of a class", 0.5, 0.4, 0.1, True], ["b", 0.5, 0.6, 0.1, False]]}])]},
+            {"id": "y", "name": "The result", "what": "What comes out in the end.", "value": "3", "symbol": "y", "unit": "cm", "steps": [
+                self.step("pick", "Pick a piece", "t = T(x)", "return t.work(LIMIT)", parts=[p("t = T(x)", "t", "the piece", "1", "here"), p("t = T(x)", "x", "the random number", "0.25", "u"), p("return t.work(LIMIT)", "LIMIT", "the chances", "0.5, 0.5", "p")], late=True,
+                          sums=["{B} lies in piece {A}, by a calculation with {C:both chances} that is quite long, so that it has to go on in the next row"], pic={"ruler": [["a", 0, 0.5], ["b", 0.5, 1]], "at": 0.25}, checks=[dict(ok, **more)]),
+                self.step("read", "Read it off", "helper(x)", parts=[p("helper(x)", "x", "the piece", "1", "#pick")], note="Only a note.", pic=[{"curve": [0, 0.1, 0.3, 0.8, 1], "from": -2, "to": 2, "x": 0.4, "y": 0.5, "axis": "z (m)", "head": "share further left"}, {"line": [["left", -9, 0], ["right", 0, 9]], "at": 4, "axis": "s", "head": "laid out flat"}])]}]}
+        if change:
+            change(d)
         os.makedirs(os.path.join(self.d, ".gloss"), exist_ok=True)
-        with open(ledger.path(self.p), "w") as f:
+        with open(follow.path(self.p), "w") as f:
             json.dump(d, f)
+        self.age = getattr(self, "age", 1) + 1
+        os.utime(follow.path(self.p), (self.age, self.age))
+        return follow.load(self.p)
 
-    def line(self, rel, text):
-        return next(n for n, l in enumerate(next(f for f in self.p.files if f.rel == rel).lines, 1) if text in l)
+    def at(self, r):
+        a = r.number["at"]
+        return "map " + follow.grids(r.numbers)[r.number["cur"][0]][r.number["cur"][1]] if a is None else f"{r.numbers['numbers'][a[0]]['id']} {a[1] + 1}"
+
+    def page(self, r, keys):
+        """What the view shows after these keys."""
+        seen = []
+        r.win.refresh = lambda: seen.append("\n".join(r.win.text()))
+        self.press(r, "v" + keys + "v")
+        r.win.refresh = lambda: None
+        return [q for q in seen if "leave" in q or "all keys" in q][-2]
 
     def test_the_way_through_the_numbers(self):
         r = self.reader(h=44, w=160)
         self.press(r, "v")
         self.assertIn("no numbers", r.msg)
         self.write()
-        name = lambda: r.numbers["items"][r.number]["id"]
-        self.press(r, "vv")
-        self.assertEqual(name(), "y")                                           # what the function under the cursor computes
-        self.press(r, "v[[v")
-        for keys, to in (("j", "u"), ("k", "data"), (" ", "p"), ("[", "data"), (" jj", "e"), ("1", "y"), ("1", "u"), ("\x7f", "y"), ("2", "p"), ("u", "y"), ("9", "y"), ("!", "y")):
+        self.press(r, "ggvv")
+        self.assertEqual(self.at(r), "map data")                                # nothing is computed near the cursor: the map
+        for keys, to in (("k", "map data"), ("j", "map u"), ("l", "map p"), ("l", "map p"), ("j", "map y"), ("k", "map u"), ("\n", "u 1"), (" ", "u 2"), (" ", "p 1"), ("k", "u 2"), ("jj", "p 2"), ("m", "map p"), ("\n]", "y 1"), ("[", "p 1"), ("m", "map p"), ("j\n", "y 1"),
+                         ("B", "u 1"), ("\x7f", "y 1"), ("c", "p 1"), (" B", "data 1"), ("\x7f", "p 2"), ("\x7f", "y 1"), ("jA", "y 1"), ("\x7f", "y 2"), ("j", "y 3"), ("j", "y 3"), ("9", "y 3"), ("/chances\n", "p 1"), ("\x7f", "y 3"), ("m/dataset\n", "map data"), ("\n ", "data 2"), ("1", "p 2"), ("\x7f", "data 2"), ("\x7f", "map data")):
             self.press(r, "v" + keys + "v")
-            self.assertEqual(name(), to, keys)
-        self.press(r, "v\n")                                                    # to the line of code, and back
-        self.assertEqual((r.f.rel, r.line), ("src/pk/a.py", self.line("src/pk/a.py", "t = T(x)")))
-        self.assertIn("computes: The result", r.msg)
-        self.press(r, "v[[vjkjjkk")
+            self.assertEqual(self.at(r), to, keys)
+        self.press(r, "v/result\n\nj\n")                                        # leave at the line of a step
+        self.assertEqual((r.f.rel, r.line), (self.A, self.line("helper(x)")))
+        self.assertIn("The result, step 2", r.msg)
+        self.press(r, "vmv")
         self.press(r, "vv")
-        self.assertEqual(name(), "data")                                        # the cursor is where it was: the number too
-        self.press(r, "jjkvv")
-        self.assertEqual(name(), "y")
+        self.assertEqual(self.at(r), "map y")                                   # the cursor has not moved: as it was
+        self.press(r, "jkkvv")
+        self.assertEqual(self.at(r), "u 1")                                     # it has: what this line computes
 
-    def test_every_card_fits(self):
-        """Nothing is cut in any window, and what matters is on it."""
-        self.write(ok=False, redo="0.75", diff=0.5)
-        d = ledger.load(self.p)
-        for w in (40, 58, 74, 100, 130):
-            for i in d["items"]:
-                for row in ledger.table(i, w) if i.get("values") else []:
-                    self.assertLessEqual(len("".join(q for _, q in row).rstrip()), w)
-                rows = ledger.card(d, i, w)
-                text = "\n".join("".join(t for _, t in row) for row in rows)
-                self.assertLessEqual(max(len(l.rstrip()) for l in text.split("\n")), w, (w, i["id"], text))
-                flat = " ".join(text.replace("┃", " ").replace("│", " ").split())
-                for q in [i["name"], i["value"]] + i["put"]:
-                    self.assertIn(q, flat, (w, text))
-                if i["id"] == "y":
-                    for q in ("✗ redone", "0.25", "0.75", "largest difference 5.0e-01", "u = 0.25 → a", "next row of a narrow window", "goes into: An energy"):
-                        self.assertIn(q, flat, (w, text))
-                if i["id"] == "p":
-                    self.assertIn("0.4000 ± 0.1000", flat)
-        self.assertEqual([ledger.verdict(i) for i in d["items"]], ["✓", "", "", "✗", ""])
-        right, off = {"kind": "redo", "ok": True}, {"kind": "fluka", "ok": False}
-        self.assertEqual([ledger.verdict({"checks": c}) for c in ([right, off], [off, dict(right, ok=False)], [right])], ["!", "✗", "✓"])
-
-    def test_the_numbers_stand_in_the_code(self):
-        """The function with what each line gave, the formula under the line that does it, and never a value from later."""
+    def test_what_stands_on_a_page(self):
         self.write()
-        with open(ledger.path(self.p)) as f:
-            d = json.load(f)
-        a, first = "src/pk/a.py", self.line("src/pk/a.py", "def run(x):")
-        t, h = self.line(a, "t = T(x)"), self.line(a, "return t.work(LIMIT)")
-        d["calls"] = [{"fn": "main", "file": a, "from": 1, "by": None, "line": 1}, {"fn": "A.run", "file": a, "from": first, "by": 0, "line": 1}]
-        d["events"] = [[1, 2, 1, t, [["x", "0.25"]], [["t", "77.5"]]], [3, 4, 1, t + 1, [], [["q", "88.5"]]], [5, 6, 1, h, [["LIMIT", "3"]], [["returns", "99.5"]]]]
-        y, e = d["items"][3], d["items"][4]
-        y.update(runs=[0], code=[["u", "x", "0.25"]], made=[a, self.line(a, "def lonely():"), "def lonely():"])
-        e.update(runs=[2], begin=True, at=[a, h, "return t.work(LIMIT)"])
-        with open(ledger.path(self.p), "w") as f:
-            json.dump(d, f)
-        r = self.reader(h=44, w=160)
-
-        def page(keys):
-            """What the view shows after these keys."""
-            seen = []
-            r.win.refresh = lambda: seen.append("\n".join(r.win.text()))
-            self.press(r, "v" + keys + "v")
-            return [q for q in seen if q.startswith(" A run")][-1]
-        text = page("/The result\n")
-        for q in ("main ▸ run", "t = T(x)", "t = 77.5", "x = 0.25", "f(0.25) = 3", "✓ redone: the same", "goes into: An energy", "return t.work(LIMIT)"):
+        r = self.reader(h=60, w=172)
+        self.press(r, "gg")
+        text = self.page(r, "/result\n\n")
+        for q in ("y = 3 cm", "What comes out in the end.", " 1 Pick a piece", "◂ u", "▼ gives pick", " 2 Read it off", "→ where it goes next", "THE CODE   src/pk/a.py   main ▸ run", "t = T(x)", "A     B", "return t.work(LIMIT)", "the random number", "◂ A random number", "made here",
+                  "0.25 lies in piece 1, by a calculation with both chances", "0.25 hits a", "✓ by hand: the same", "B C go to where it comes from"):
             self.assertIn(q, text)
-        self.assertNotIn("88.5", text)                                          # the line below has not run yet
-        self.assertLess(text.index("t = T(x)"), text.index("f(0.25) = 3"))      # the formula is under its line
-        self.assertLess(text.index("f(0.25) = 3"), text.index("helper(x)"))
-        text = page("/An energy\n")
-        self.assertIn("q = 88.5", text)
-        self.assertIn("LIMIT = 3", text)
-        self.assertNotIn("99.5", text)                                          # shown before the line has run
-        text = page("/The result\no")
-        self.assertIn("def lonely():", text)
-        self.assertIn("This is where the training made it", text)
-        text = page("/The result\nm")
-        self.assertIn("goes into: An energy", text)
-        self.assertNotIn("t = 77.5", text)
-        self.assertIn("t = 77.5", page("m"))
-        got = ledger.load(self.p)
-        spans = r.data(r.f)["spans"]
-        for w in (44, 60, 90, 130, 170):
-            for i in got["items"]:
-                for made in (False, True) if i["made"] else (False,):
-                    if flow.place(got, i, made):
-                        for row in flow.page(got, i, r.f, spans, w, made)[0]:
-                            self.assertLessEqual(len("".join(q for _, q in row).rstrip()), w, (w, i["id"]))
-        for h_, w_ in ((14, 50), (24, 80), (50, 170)):
-            r = self.reader(h=h_, w=w_)
-            self.press(r, "v[[jjjjJJKKlxmxolv")
+        rows = text.split("\n")
+        a = next(n for n, l in enumerate(rows) if "▶ t = T(x)" in l or "▶ " in l and "t = T(x)" in l)
+        self.assertEqual((rows[a + 1].index("A", rows[a].index("▶")), rows[a + 1].rindex("B")), (rows[a].index("t = T(x)"), rows[a].index("(x)") + 1))    # each letter is under its part
+        self.assertLess(text.index("hits a"), text.index("lies in piece"))      # late: the picture first
+        text = self.page(r, "j")
+        for q in ("step 1", "Only a note.", "z (m) = 0.4", "s = 4"):
+            self.assertIn(q, text)
+        self.assertIn("Nowhere: this is one of the results.", self.page(r, "j"))
+        text = self.page(r, "m/A random\n\nj")
+        for q in ("Where u goes next", " 1  The result   step 1: Pick a piece", "a.py, line"):
+            self.assertIn(q, text)
+        self.assertIn("this ran in the training", self.page(r, "m/chances\n\nj"))
+        self.assertIn("2 numbers. Smallest 0.5", self.page(r, "x"))
+        text = self.page(r, "m/result\n")                                      # the map: what goes into y, and what is made from it
+        for q in ("✓ 2 checks", "WHAT GOES IN", "first", "● 0.25", "● 2 chances of a and b", "dice ▸ shares", "y = 3 cm", "gives pick ─▶ gives read"):
+            self.assertIn(q, text)
+        self.assertIn("◆ 2 chances of a and b", self.page(r, "kk"))
+
+    def test_every_page_fits(self):
+        """Nothing is cut in any window, and what matters is on it."""
+        flat = lambda rows: re.sub(r"[ ━]+", "", "".join("".join(t for _, t in row) for row in rows))
+        for ok in (True, False):
+            d = self.write(ok=ok, redo="0.75")
+            for w in (40, 58, 74, 100, 130, 170):
+                pages = [follow.overview(d, (k, c), w)[0] for k, row in enumerate(follow.grids(d)) for c in range(len(row))] + [follow.below(d, (2, 0), w)]
+                for i, n in enumerate(d["numbers"]):
+                    pages += [follow.goes(d, i, w)[0]] + [follow.arrays(d, i, j, w) for j in range(len(n["steps"]))] + [follow.ladder(d, i, j, q)[0] for j in range(len(n["steps"]) + 1) for q in ([w] if w < 60 else [])]
+                    for j, s in enumerate(n["steps"]):
+                        f = next((f for f in self.p.files if f.rel == s["file"]), None)
+                        rows = follow.step(d, i, j, f, self.reader().data(f)["spans"] if f else None, w)
+                        for q in [s["do"], s["why"], s["gives"], s["note"]] + [q[k] for q in s["parts"] for k in ("code", "value")] + [l for _, l in s["lines"]]:
+                            self.assertIn(re.sub(r"\s+", "", q), flat(rows).replace("▼", ""), (w, n["id"], j))
+                        if s["checks"] and n["id"] == "y":
+                            self.assertIn("bothchances", flat(rows))
+                            self.assertIn("thesame" if ok else "DIFFERENT.Intherun:0.25.byhand:0.75", flat(rows))
+                        pages.append(rows)
+                for rows in pages:
+                    for row in rows:
+                        self.assertLessEqual(len("".join(t for _, t in row).rstrip()), w, (w, "".join(t for _, t in row)))
+        right, off = {"kind": "redo", "ok": True}, {"kind": "fluka", "ok": False}
+        self.assertEqual([follow.verdict(c) for c in ([right, off], [off, dict(right, ok=False)], [right], [])], ["!", "✗", "✓", ""])
+        self.assertIn("1 of 2 checks DIFFER", self.page(self.reader(h=44, w=120), "m"))
+        for h, w in ((8, 30), (14, 50), (24, 80), (50, 170)):
+            r = self.reader(h=h, w=w)
+            self.press(r, "vmkkkkjjJKhl\n" + " J K x x ?q " * 8 + "mv")
 
     def test_old_code_and_poor_files(self):
-        self.write()
+        def change(d):
+            d["numbers"][3]["steps"][0]["lines"][0][1] = "t = other(x)"
+            d["numbers"].append({"id": "bare", "steps": [{"do": "Nothing", "parts": [{"line": 1, "col": 0, "code": "x", "is": "", "value": "", "from": "nobody"}]}]})
+        self.write(change)
         r = self.reader(h=44, w=160)
-        with open(ledger.path(self.p)) as f:
-            d = json.load(f)
-        d["items"][3]["at"][2] = "t = other(x)"
-        d["items"].append({"id": "bare", "of": [["nobody", ""]]})
-        with open(ledger.path(self.p), "w") as f:
-            json.dump(d, f)
-        got = ledger.load(self.p)
-        self.assertEqual([(i["id"], i["of"]) for i in got["items"]][2], ("bare", []))
-        for keys, to in (("[[jjxj?qkv", "bare"), ("[jjjjjv", "e")):
-            self.press(r, "v" + keys)
-            self.assertEqual(r.numbers["items"][r.number]["id"], to)
-        for text in ("[]", "{", '{"items": 3}'):
-            with open(ledger.path(self.p), "w") as f:
+        self.press(r, "gg")
+        text = self.page(r, "/result\n\n")
+        self.assertIn("the code has changed since", text)
+        self.assertIn("t = other(x)", text)
+        self.press(r, "v]xAA\n" + "v")
+        self.assertEqual(self.at(r), "bare 1")
+        for text in ("[]", "{", '{"numbers": 3}', '{"numbers": []}', '{"items": []}'):
+            with open(follow.path(self.p), "w") as f:
                 f.write(text)
-            os.utime(ledger.path(self.p), (1, len(text)))
-            self.assertIsNone(ledger.load(self.p))
+            os.utime(follow.path(self.p), (1, 100 + len(text)))
+            self.assertIsNone(follow.load(self.p), text)
 
 
 class Lesson(Screen):
